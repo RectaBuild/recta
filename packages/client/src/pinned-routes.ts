@@ -11,9 +11,27 @@ export interface PinnedRoute {
   readonly output_token: string;
   readonly output_decimals: number;
   readonly contracts: readonly { readonly protocol: "across" | "cctp_v2" | "oft"; readonly address: string; readonly destination_id: number }[];
+  /** Native ETH: the tokens are the wrapped ETH Across deposits and delivers; the deposit carries the amount as value
+   *  and the route needs no approval. */
+  readonly native?: true;
 }
 
 export const PINNED_ROUTES: Readonly<Record<string, PinnedRoute>> = {
+  "arbitrum:ETH>ethereum:ETH": {
+    "source_chain_id": 42161,
+    "source_token": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+    "source_decimals": 18,
+    "output_token": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "output_decimals": 18,
+    "native": true,
+    "contracts": [
+      {
+        "protocol": "across",
+        "address": "0xe35e9842fceaca96570b734083f4a58e8f7c5f2a",
+        "destination_id": 1
+      }
+    ]
+  },
   "arbitrum:USDC>arc:USDC": {
     "source_chain_id": 42161,
     "source_token": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
@@ -264,6 +282,25 @@ export const PINNED_ROUTES: Readonly<Record<string, PinnedRoute>> = {
         "protocol": "across",
         "address": "0xe35e9842fceaca96570b734083f4a58e8f7c5f2a",
         "destination_id": 130
+      }
+    ]
+  },
+  "arbitrum:USDT>bnb_chain:USDT_BINANCE_PEG": {
+    "source_chain_id": 42161,
+    "source_token": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+    "source_decimals": 6,
+    "output_token": "0x55d398326f99059ff775485246999027b3197955",
+    "output_decimals": 18,
+    "contracts": [
+      {
+        "protocol": "oft",
+        "address": "0xce8cca271ebc0533920c83d39f417ed6a0abb7d0",
+        "destination_id": 30102
+      },
+      {
+        "protocol": "across",
+        "address": "0xe35e9842fceaca96570b734083f4a58e8f7c5f2a",
+        "destination_id": 56
       }
     ]
   },
@@ -815,6 +852,21 @@ export const PINNED_ROUTES: Readonly<Record<string, PinnedRoute>> = {
       }
     ]
   },
+  "base:ETH>ethereum:ETH": {
+    "source_chain_id": 8453,
+    "source_token": "0x4200000000000000000000000000000000000006",
+    "source_decimals": 18,
+    "output_token": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "output_decimals": 18,
+    "native": true,
+    "contracts": [
+      {
+        "protocol": "across",
+        "address": "0x09aea4b2242abc8bb4bb78d537a67a245a7bec64",
+        "destination_id": 1
+      }
+    ]
+  },
   "base:USDC>arbitrum:USDC": {
     "source_chain_id": 8453,
     "source_token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
@@ -1163,6 +1215,25 @@ export const PINNED_ROUTES: Readonly<Record<string, PinnedRoute>> = {
       }
     ]
   },
+  "bnb_chain:USDT_BINANCE_PEG>arbitrum:USDT": {
+    "source_chain_id": 56,
+    "source_token": "0x55d398326f99059ff775485246999027b3197955",
+    "source_decimals": 18,
+    "output_token": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+    "output_decimals": 6,
+    "contracts": [
+      {
+        "protocol": "oft",
+        "address": "0x138eb30f73bc423c6455c53df6d89cb01d9ebc63",
+        "destination_id": 30110
+      },
+      {
+        "protocol": "across",
+        "address": "0x4e8e101924ede233c13e2d8622dc8aed2872d505",
+        "destination_id": 42161
+      }
+    ]
+  },
   "bnb_chain:USDT_BINANCE_PEG>ethereum:USDT": {
     "source_chain_id": 56,
     "source_token": "0x55d398326f99059ff775485246999027b3197955",
@@ -1179,6 +1250,70 @@ export const PINNED_ROUTES: Readonly<Record<string, PinnedRoute>> = {
         "protocol": "across",
         "address": "0x4e8e101924ede233c13e2d8622dc8aed2872d505",
         "destination_id": 1
+      }
+    ]
+  },
+  "bnb_chain:USDT_BINANCE_PEG>polygon:USDT": {
+    "source_chain_id": 56,
+    "source_token": "0x55d398326f99059ff775485246999027b3197955",
+    "source_decimals": 18,
+    "output_token": "0xc2132d05d31c914a87c6611c10748aeb04b58e8f",
+    "output_decimals": 6,
+    "contracts": [
+      {
+        "protocol": "oft",
+        "address": "0x138eb30f73bc423c6455c53df6d89cb01d9ebc63",
+        "destination_id": 30109
+      },
+      {
+        "protocol": "across",
+        "address": "0x4e8e101924ede233c13e2d8622dc8aed2872d505",
+        "destination_id": 137
+      }
+    ]
+  },
+  "ethereum:ETH>arbitrum:ETH": {
+    "source_chain_id": 1,
+    "source_token": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "source_decimals": 18,
+    "output_token": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+    "output_decimals": 18,
+    "native": true,
+    "contracts": [
+      {
+        "protocol": "across",
+        "address": "0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5",
+        "destination_id": 42161
+      }
+    ]
+  },
+  "ethereum:ETH>base:ETH": {
+    "source_chain_id": 1,
+    "source_token": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "source_decimals": 18,
+    "output_token": "0x4200000000000000000000000000000000000006",
+    "output_decimals": 18,
+    "native": true,
+    "contracts": [
+      {
+        "protocol": "across",
+        "address": "0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5",
+        "destination_id": 8453
+      }
+    ]
+  },
+  "ethereum:ETH>optimism:ETH": {
+    "source_chain_id": 1,
+    "source_token": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "source_decimals": 18,
+    "output_token": "0x4200000000000000000000000000000000000006",
+    "output_decimals": 18,
+    "native": true,
+    "contracts": [
+      {
+        "protocol": "across",
+        "address": "0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5",
+        "destination_id": 10
       }
     ]
   },
@@ -2490,6 +2625,21 @@ export const PINNED_ROUTES: Readonly<Record<string, PinnedRoute>> = {
       }
     ]
   },
+  "optimism:ETH>ethereum:ETH": {
+    "source_chain_id": 10,
+    "source_token": "0x4200000000000000000000000000000000000006",
+    "source_decimals": 18,
+    "output_token": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+    "output_decimals": 18,
+    "native": true,
+    "contracts": [
+      {
+        "protocol": "across",
+        "address": "0x6f26bf09b1c792e3228e5467807a900a503c0281",
+        "destination_id": 1
+      }
+    ]
+  },
   "optimism:USDC>arbitrum:USDC": {
     "source_chain_id": 10,
     "source_token": "0x0b2c639c533813f4aa9d7837caf62653d097ff85",
@@ -3074,6 +3224,25 @@ export const PINNED_ROUTES: Readonly<Record<string, PinnedRoute>> = {
         "protocol": "oft",
         "address": "0xd47b03ee6d86cf251ee7860fb2acf9f91b9fd4d7",
         "destination_id": 30110
+      }
+    ]
+  },
+  "polygon:USDT>bnb_chain:USDT_BINANCE_PEG": {
+    "source_chain_id": 137,
+    "source_token": "0xc2132d05d31c914a87c6611c10748aeb04b58e8f",
+    "source_decimals": 6,
+    "output_token": "0x55d398326f99059ff775485246999027b3197955",
+    "output_decimals": 18,
+    "contracts": [
+      {
+        "protocol": "across",
+        "address": "0x9295ee1d8c5b022be115a2ad3c30c72e34e7f096",
+        "destination_id": 56
+      },
+      {
+        "protocol": "oft",
+        "address": "0xd47b03ee6d86cf251ee7860fb2acf9f91b9fd4d7",
+        "destination_id": 30102
       }
     ]
   },

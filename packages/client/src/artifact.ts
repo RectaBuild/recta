@@ -73,6 +73,9 @@ export function pinnedRouteOf(request: Pick<EvaluationRequestView, "source_netwo
  *    token and exact amount, the pinned destination (Across chain id and output token, CCTP domain with any caller, OFT
  *    endpoint id), and a guaranteed output of at least `minOutputBps` of the amount; its native value is the one the
  *    call declares, within the agent's limit.
+ *  - a native ETH route (pinned `native`) has no approval and is an Across deposit of the pinned wrapped ETH whose value
+ *    is exactly the amount: the SpokePool wraps it, and delivers ETH to the recipient. That value is the transfer the
+ *    agent asked for, so `maxNativeValueWei` (fees) does not bound it.
  * Anything else is refused.
  */
 export function checkExecutionArtifact(artifact: unknown, args: {
@@ -120,6 +123,7 @@ export function checkExecutionArtifact(artifact: unknown, args: {
     if (maxPriority !== undefined && priority > BigInt(maxPriority)) fail("transaction_gas_price", `transaction ${i} tips more per gas than the request allows`);
 
     if (role === "APPROVAL") {
+      if (route.native === true) fail("approval", `transaction ${i} is an approval, and a native ETH route needs none`);
       if (to !== route.source_token || value !== 0n) fail("approval", `transaction ${i} is not an approval on the source token`);
       const d = (() => { try { return decodeFunctionData({ abi: APPROVE_ABI, data }); } catch { return fail("approval", `transaction ${i} is not approve(spender, amount)`); } })();
       const spender = d.args[0].toLowerCase();
@@ -129,7 +133,7 @@ export function checkExecutionArtifact(artifact: unknown, args: {
     } else {
       const candidates = route.contracts.filter((c) => c.address === to);
       if (candidates.length === 0) fail("execution_target", `the execution calls ${to}, which is not a pinned contract of this corridor`);
-      checkExecutionCall(data, value, candidates, { token: route.source_token, sender: signer, recipient: request.recipient, maxNativeValueWei: limits.maxNativeValueWei, minimum });
+      checkExecutionCall(data, value, candidates, { token: route.source_token, sender: signer, recipient: request.recipient, maxNativeValueWei: limits.maxNativeValueWei, minimum, native: route.native === true });
       executionTo = to;
     }
     out.push({ role, chainId: route.source_chain_id, to: to as Hex, data, value, gas: n("gas_limit"), maxFeePerGas: fee, maxPriorityFeePerGas: priority });
@@ -148,7 +152,7 @@ function minimumOutput(m: { amount: bigint; bps: bigint; route: PinnedRoute }, i
 }
 
 function checkExecutionCall(data: Hex, value: bigint, candidates: readonly PinnedRoute["contracts"][number][], e: {
-  token: string; sender: string; recipient: string; maxNativeValueWei: bigint; minimum: { amount: bigint; bps: bigint; route: PinnedRoute };
+  token: string; sender: string; recipient: string; maxNativeValueWei: bigint; minimum: { amount: bigint; bps: bigint; route: PinnedRoute }; native: boolean;
 }): void {
   const fail = (check: string, message: string): never => { throw new RectaCheckError(check, message); };
   const amount = e.minimum.amount;
@@ -164,9 +168,11 @@ function checkExecutionCall(data: Hex, value: bigint, candidates: readonly Pinne
     if (outputToken.toLowerCase() !== word(e.minimum.route.output_token)) fail("execution_destination", "the Across deposit's output token is not the request's destination token");
     if (message !== "0x") fail("execution_destination", "the Across deposit carries a message (the recipient would run it as a handler)");
     if (outputAmount < minimumOutput(e.minimum, true)) fail("execution_min_output", `the Across deposit guarantees ${outputAmount}, less than your minimum`);
-    if (value !== 0n) fail("execution_value", "the Across deposit attaches native value");
+    if (e.native ? value !== amount : value !== 0n) fail("execution_value", e.native ? `the native ETH deposit attaches ${value} wei, not exactly the amount ${amount}` : "the Across deposit attaches native value");
     return;
   }
+  // A native ETH route is an Across deposit only.
+  if (e.native) fail("execution_call", "a native ETH route is an Across deposit, and this is not one");
   const cctp = destinations("cctp_v2").length > 0 ? decode(CCTP_DEPOSIT_FOR_BURN_ABI) : undefined;
   if (cctp !== undefined) {
     const [burnAmount, domain, mintRecipient, burnToken, destinationCaller, maxFee] = cctp.args as [bigint, number, string, string, string, bigint];

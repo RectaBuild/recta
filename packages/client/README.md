@@ -193,6 +193,11 @@ anyone; LayerZero endpoint id, with no executor options, compose message or OFT 
 amount (Across `outputAmount`, CCTP amount minus `maxFee`, LayerZero `minAmountLD`); native value is allowed only as
 the declared messaging fee, within `maxNativeValueWei`.
 
+Native ETH (since 0.1.13: Ethereum to and from Base, Arbitrum and Optimism, `source_asset` and `destination_asset`
+`"ETH"`, amount in ETH): the route is an Across `deposit` of the network's wrapped ETH with no approval, and its value
+must be exactly the amount you asked to move (that value is the transfer itself, so `maxNativeValueWei` does not
+bound it). Across delivers native ETH to a recipient without code.
+
 `report` returns `stage`: `ACCRUED` (Recta verified and recorded the saving), `PENDING` (report again later) or
 `REFUSED` (Recta will not accrue this execution; see `body.reason_code`).
 
