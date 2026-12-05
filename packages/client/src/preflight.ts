@@ -15,11 +15,11 @@ export const PREFLIGHT_USER_AGENT = `recta-client/${CLIENT_VERSION} (preflight)`
 export interface PreflightTransfer {
   /** Recta's network key (your editor lists them), or any name Recta reads: "Ethereum Mainnet", "BSC", 8453… */
   readonly source_network: RectaNetwork | (string & {});
-  /** USDC, USDT… (or "usd coin", "tether"…) */
-  readonly source_asset: RectaAsset | (string & {});
+  /** USDC, USDT… (or "usd coin", "tether"…). Optional: without it the preflight reads USDC (USDT from Tron). */
+  readonly source_asset?: RectaAsset | (string & {});
   readonly destination_network: RectaNetwork | (string & {});
-  /** USDC, USDT… (required by the preflight, even when it is the source asset). */
-  readonly destination_asset: RectaAsset | (string & {});
+  /** USDC, USDT… Optional: without it, the same token as source_asset. */
+  readonly destination_asset?: RectaAsset | (string & {});
   /** Whole tokens: "1000" (or 1000) with USDC is 1,000 USDC. */
   readonly amount: string | number | bigint;
   /** The route you would use (one of RECTA_PROVIDER_KEYS). Absent: LI.FI, or Across where LI.FI does not apply. */
@@ -56,7 +56,15 @@ export interface PreflightOptions {
   readonly timeoutMs?: number;
 }
 
-const REQUIRED_FIELDS = ["source_network", "source_asset", "destination_network", "destination_asset", "amount"] as const;
+/** Only what the preflight cannot fill: it reads USDC (USDT from Tron) without a token and the same token on arrival
+ *  without destination_asset, and says so in `assumed` (BIT-OPS-208). Other field names (from, to, token…) go as given:
+ *  the preflight reads them and lists what it read. */
+const REQUIRED_FIELDS = ["source_network", "destination_network", "amount"] as const;
+const OTHER_NAMES: Readonly<Record<string, readonly string[]>> = {
+  source_network: ["from", "fromChain", "from_chain", "source_chain", "sourceChain", "origin"],
+  destination_network: ["to", "toChain", "to_chain", "destination_chain", "destinationChain", "destination"],
+  amount: ["value", "quantity", "qty"],
+};
 const FIELD_ALIASES: Readonly<Record<string, string>> = {
   sourceNetwork: "source_network",
   sourceAsset: "source_asset",
@@ -76,8 +84,8 @@ export class PreflightInputError extends Error {
       ...(invalid.length > 0 ? [`cannot send ${invalid.join("; ")}`] : []),
     ];
     super(
-      `Recta Preflight ${parts.join(" and ")}. Pass { source_network: "base", source_asset: "USDC", destination_network: "arbitrum", destination_asset: "USDC", amount: "1000" } ` +
-        `(whole tokens; a positive number or bigint is accepted), or build it with lifiTransfer() / transferFromChainTokens().`,
+      `Recta Preflight ${parts.join(" and ")}. Pass { source_network: "base", source_asset: "USDC", destination_network: "arbitrum", amount: "1000" } ` +
+        `(networks and tokens by any common name; amount in whole tokens, e.g. 1000, "1,000" or "1k"; destination_asset defaults to the same token), or build it with lifiTransfer() / transferFromChainTokens().`,
     );
     this.name = "PreflightInputError";
   }
@@ -115,7 +123,7 @@ export function preflightBody(transfer: PreflightTransfer | Readonly<Record<stri
     if (body[key] !== undefined && body[key] !== read.value) invalid.push(`${key} given twice with different values (${body[key]}, ${read.value})`);
     else body[key] = read.value;
   }
-  const missing = REQUIRED_FIELDS.filter((k) => body[k] === undefined && !invalid.some((i) => i.startsWith(`${k} `)));
+  const missing = REQUIRED_FIELDS.filter((k) => body[k] === undefined && !(OTHER_NAMES[k] ?? []).some((n) => body[n] !== undefined) && !invalid.some((i) => i.startsWith(`${k} `)));
   return { body, missing, invalid };
 }
 

@@ -106,6 +106,9 @@ and nothing else about you. 20 free preflight checks a day per IP address.
 signed: any case, `"Ethereum Mainnet"`, `"BSC"`, `"Arbitrum One"`, a chain ID such as `8453`, `"eip155:8453"`,
 `"Tether"`, `"LI.FI"` (`networkKeyOf`, `assetKeyOf`, `providerKeyOf`, `readTransferNames`). A misspelt name is not
 guessed before a signature; `preflight` sends it as written and the service reads it and says what it understood.
+`preflight` needs only `source_network`, `destination_network` and `amount` (also as `from`, `to` and `value`): the
+service reads USDC when no token is named (USDT from Tron), the same token on arrival when `destination_asset` is left
+out, amounts such as `"1,000"`, `"1k"` or `"1000 USDC"`, and lists what it read, filled or set aside.
 
 ## Which route to declare
 
