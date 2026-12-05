@@ -112,6 +112,13 @@ The minimum is 3.5 for stablecoins (about 3.5 USD). Recta sets no maximum, but t
 
 `recta_execute`, `recta_pay_debt` and `recta_approve_fee` are not even listed to the agent unless execution is enabled.
 
+## Network, asset and route names
+
+Every tool lists Recta's networks, assets and routes as choices (`enum` in its input schema). Common names are read as
+those keys before anything is signed: any case, `"Ethereum Mainnet"`, `"BSC"`, `"Arbitrum One"`, a chain ID such as
+`8453`, `"eip155:8453"`, `"Tether"`, `"LI.FI"`. A misspelt name is not guessed before a signature; `recta_preflight` and
+`recta_fit` pass it to the service, which reads it and says what it understood.
+
 ## Paying the fee
 
 Recta's fee is paid in USDC on Base through Permit2, so the wallet needs USDC on Base and a USDC allowance to Permit2.
