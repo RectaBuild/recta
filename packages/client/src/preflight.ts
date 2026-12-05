@@ -15,11 +15,11 @@ export const PREFLIGHT_USER_AGENT = `recta-client/${CLIENT_VERSION} (preflight)`
 export interface PreflightTransfer {
   /** Recta's network key (your editor lists them), or any name Recta reads: "Ethereum Mainnet", "BSC", 8453… */
   readonly source_network: RectaNetwork | (string & {});
-  /** USDC, USDT… (or "usd coin", "tether"…) */
-  readonly source_asset: RectaAsset | (string & {});
+  /** USDC, USDT… (or "usd coin", "tether"…). Optional: without it the preflight reads USDC (USDT from Tron). */
+  readonly source_asset?: RectaAsset | (string & {});
   readonly destination_network: RectaNetwork | (string & {});
-  /** USDC, USDT… (required by the preflight, even when it is the source asset). */
-  readonly destination_asset: RectaAsset | (string & {});
+  /** USDC, USDT… Optional: without it, the same token as source_asset. */
+  readonly destination_asset?: RectaAsset | (string & {});
   /** Whole tokens: "1000" (or 1000) with USDC is 1,000 USDC. */
   readonly amount: string | number | bigint;
   /** The route you would use (one of RECTA_PROVIDER_KEYS). Absent: LI.FI, or Across where LI.FI does not apply. */
