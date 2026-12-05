@@ -11,6 +11,7 @@ import { keccak256, recoverMessageAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { signedRequestMessage } from "@recta/client";
 import { metaMaskSigner, selectedMetaMaskAddress } from "../dist/metamask.js";
+import { SERVER_INFO } from "../dist/server.js";
 import { COMMAND_SPECS, commandErrorOf, rectaCommand, runCommand } from "../dist/mm/specs.js";
 import { expectedMmManifest, oclifManifest } from "../scripts/mm-manifest.mjs";
 
@@ -337,7 +338,7 @@ test("M-3: mm recta move --execute signs the fee permit, sends Recta's two trans
   const report = JSON.parse(new TextDecoder().decode(seen.find((r) => r.path.endsWith("/execution")).body));
   assert.deepEqual(report, { origin_tx_hash: `0x${"02".repeat(32)}`, approval_tx_hash: `0x${"01".repeat(32)}` });
   // B-4: Recta can tell mm's use apart from the MCP server's.
-  assert.match(seen.at(-1).headers["user-agent"], /^recta-mcp\/0\.1\.19 \(mm\)$/);
+  assert.equal(seen.at(-1).headers["user-agent"], `recta-mcp/${SERVER_INFO.version} (mm)`);
 });
 
 const transferSent = async (opts, recta = collectingRecta()) => {
