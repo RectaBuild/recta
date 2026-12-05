@@ -7,7 +7,7 @@ import { createRectaClient, safeErrorText, RectaCheckError, RectaDebtError, Rect
  * off unless the operator turns it on (`allowExecute`).
  */
 export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
-export const SERVER_INFO = { name: "recta-local", version: "0.1.18" } as const;
+export const SERVER_INFO = { name: "recta-local", version: "0.1.19" } as const;
 /** Sent on every request this package makes (its own and the client's), so Recta can count real use of it apart from
  *  other clients (no address, no key). */
 export const MCP_USER_AGENT = `recta-mcp/${SERVER_INFO.version}`;
@@ -118,12 +118,12 @@ const PREFLIGHT_INPUT = {
   type: "object",
   properties: {
     ...ROUTE,
-    amount: { type: "string", description: "How much of source_asset to send, in whole tokens: \"1000\" with USDC means 1,000 USDC." },
+    amount: { type: "string", description: "How much of source_asset to send, in whole tokens: \"1000\" with USDC means 1,000 USDC (\"1,000\", \"1k\" and \"1000 USDC\" are read too)." },
     baseline_provider: { type: "string", enum: RECTA_PROVIDER_KEYS, description: "Optional: the route you would use without Recta. Absent: lifi (LI.FI's own quote), or across where LI.FI does not apply." },
     sender: { type: "string", description: "Optional: the EVM address the transfer would leave from, for the most exact figure. With a key it is ignored: the sender is the local wallet." },
     recipient: { type: "string", description: "Optional: the receiving address." },
   },
-  required: ["source_network", "source_asset", "destination_network", "amount"],
+  required: ["source_network", "destination_network", "amount"],
   additionalProperties: false,
 } as const;
 
@@ -272,13 +272,10 @@ export function createLocalServer(options: LocalServerOptions) {
         return decision;
       }
       case "recta_preflight": {
-        const body: Record<string, string> = {
-          source_network: str(args, "source_network"),
-          source_asset: str(args, "source_asset"),
-          destination_network: str(args, "destination_network"),
-          amount: str(args, "amount"),
-        };
-        for (const k of ["destination_asset", "baseline_provider", "recipient"] as const) {
+        // BIT-OPS-208: whatever was given goes to the preflight, which fills what it can (a token, the same token on
+        // arrival) and names exactly what is still missing, with an example built from these values.
+        const body: Record<string, string> = {};
+        for (const k of ["source_network", "source_asset", "destination_network", "amount", "destination_asset", "baseline_provider", "recipient"] as const) {
           const v = opt(args, k);
           if (v !== undefined) body[k] = v;
         }

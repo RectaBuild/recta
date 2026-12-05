@@ -21,7 +21,7 @@ function server({ keyless = true, address, signer } = {}) {
 
 test("recta_preflight is the first tool, and only the corridor and the amount are required", () => {
   assert.equal(TOOLS[0].name, "recta_preflight");
-  assert.deepEqual([...TOOLS[0].inputSchema.required].sort(), ["amount", "destination_network", "source_asset", "source_network"]);
+  assert.deepEqual([...TOOLS[0].inputSchema.required].sort(), ["amount", "destination_network", "source_network"]);
 });
 
 test("keyless preflight: one unsigned POST to /v1/preflight with only the given fields, no sender when none is known", async () => {
@@ -44,8 +44,10 @@ test("keyless preflight: sender from the call or RECTA_ADDRESS; a malformed one 
   await given.s.call("recta_preflight", { ...args, sender: wallet });
   assert.equal(JSON.parse(given.calls[0].init.body).sender, wallet);
   await assert.rejects(given.s.call("recta_preflight", { ...args, sender: "0x12" }), (e) => e.check === "input");
-  await assert.rejects(given.s.call("recta_preflight", { source_network: "base" }), (e) => e.check === "input");
-  assert.equal(given.calls.length, 1);
+  // BIT-OPS-208: an incomplete call goes to the preflight, which names what is missing with an example built from it.
+  await given.s.call("recta_preflight", { source_network: "base" });
+  assert.equal(given.calls.length, 2);
+  assert.deepEqual(JSON.parse(given.calls[1].init.body), { source_network: "base" });
 });
 
 test("with a key the sender is always the wallet and nothing is signed", async () => {

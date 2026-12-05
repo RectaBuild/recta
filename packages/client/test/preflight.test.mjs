@@ -77,12 +77,19 @@ test("preflight: missing or invalid values throw PreflightInputError before any 
       assert.equal(e.invalid.length, invalid);
       return true;
     });
-  const { destination_asset, ...noDestAsset } = FULL;
-  await rejects(noDestAsset, ["destination_asset"], 0); // never defaulted to the source asset
-  await rejects({}, ["source_network", "source_asset", "destination_network", "destination_asset", "amount"], 0);
+  // BIT-OPS-208: only what the preflight cannot fill is required here; the client still fills nothing itself.
+  await rejects({}, ["source_network", "destination_network", "amount"], 0);
+  await rejects({ source_asset: "USDC", destination_asset: "USDC" }, ["source_network", "destination_network", "amount"], 0);
   for (const amount of [Number.NaN, Infinity, 0, -5, 1e21, 1e-7, 2 ** 60, 0n, -1n, { v: 1 }]) await rejects({ ...FULL, amount }, [], 1);
   await rejects({ ...FULL, sourceNetwork: "ethereum" }, [], 1); // two names, two values: refused, not one picked
   assert.equal(calls.length, 0);
+  // Without destination_asset (or with other field names) the request goes as given: the preflight fills and says so.
+  const { destination_asset, ...noDestAsset } = FULL;
+  await preflight(noDestAsset, { fetch: f });
+  assert.equal(calls.length, 1);
+  assert.equal(JSON.parse(calls[0].init.body).destination_asset, undefined);
+  await preflight({ from: "base", to: "arbitrum", amount: "1k" }, { fetch: f });
+  assert.equal(calls.length, 2);
   const e = await preflight({ ...FULL, amount: Number.NaN }, { fetch: f }).catch((x) => x);
   assert.match(e.message, /amount = NaN/);
   assert.deepEqual(preflightBody({ ...FULL, sender: "" }).body, FULL);
@@ -171,7 +178,7 @@ test("withPreflight without onPreflight: the first failed or refused preflight i
     assert.match(warnings[0], /HTTP 422 PREFLIGHT_FIELDS_REQUIRED: missing: amount/);
     assert.equal(await withPreflight(async () => "ok", () => ({ source_network: "base" }), { fetch: f })(), "ok");
     assert.equal(warnings.length, 2);
-    assert.match(warnings[1], /needs source_asset, destination_network, destination_asset, amount/);
+    assert.match(warnings[1], /needs destination_network, amount/);
   } finally {
     console.warn = original;
   }
