@@ -97,7 +97,15 @@ const bridgeTool = withPreflightTool(myBridgeTool, (input) =>
 
 `preflight(transfer)` makes one check directly; `transferFromChainTokens` and `lifiTransfer` turn chain ids, token
 addresses and atomic amounts into Recta's network and asset keys. Requests carry `recta-client/<version> (preflight)`
-and nothing else about you. 3 free checks a day per IP address.
+and nothing else about you. 20 free preflight checks a day per IP address.
+
+## Network, asset and route names
+
+`RECTA_NETWORK_KEYS`, `RECTA_ASSET_KEYS` and `RECTA_PROVIDER_KEYS` list Recta's keys, and the types `RectaNetwork`,
+`RectaAsset` and `RectaProvider` let your editor offer them. Common names are read as those keys before anything is
+signed: any case, `"Ethereum Mainnet"`, `"BSC"`, `"Arbitrum One"`, a chain ID such as `8453`, `"eip155:8453"`,
+`"Tether"`, `"LI.FI"` (`networkKeyOf`, `assetKeyOf`, `providerKeyOf`, `readTransferNames`). A misspelt name is not
+guessed before a signature; `preflight` sends it as written and the service reads it and says what it understood.
 
 ## Which route to declare
 

@@ -1,3 +1,4 @@
+import { assetKeyOf, preflightNormalizedOf, RECTA_ASSET_KEYS, RECTA_NETWORK_KEYS, RECTA_PROVIDER_KEYS } from "./names.js";
 import { createRectaClient, safeErrorText, RectaCheckError, RectaDebtError, RectaHttpError, RectaSendUnknownError, pins, type RectaChainReader, type RectaClient, type RectaSigner } from "@recta/client";
 
 /**
@@ -6,7 +7,7 @@ import { createRectaClient, safeErrorText, RectaCheckError, RectaDebtError, Rect
  * off unless the operator turns it on (`allowExecute`).
  */
 export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
-export const SERVER_INFO = { name: "recta-local", version: "0.1.17" } as const;
+export const SERVER_INFO = { name: "recta-local", version: "0.1.18" } as const;
 /** Sent on every request this package makes (its own and the client's), so Recta can count real use of it apart from
  *  other clients (no address, no key). */
 export const MCP_USER_AGENT = `recta-mcp/${SERVER_INFO.version}`;
@@ -77,11 +78,12 @@ export function checkTransfer(limits: TransferLimits, request: { readonly amount
 }
 
 type Json = Record<string, unknown>;
+// BIT-OPS-207: closed lists, so a client offers them as choices; any other name Recta recognises is still read (names.ts).
 const ROUTE = {
-  source_network: { type: "string", description: "Source network key, e.g. base, arbitrum, ethereum, optimism, polygon." },
-  source_asset: { type: "string", description: "Asset moved, e.g. USDC or USDT." },
-  destination_network: { type: "string" },
-  destination_asset: { type: "string", description: "Defaults to source_asset." },
+  source_network: { type: "string", enum: RECTA_NETWORK_KEYS, description: "Source network. Other names are read too (\"Ethereum Mainnet\", \"BSC\", a chain ID)." },
+  source_asset: { type: "string", enum: RECTA_ASSET_KEYS, description: "Asset moved (on BNB Chain USDC and USDT are the Binance-Peg keys; on Optimism, USDT_OP_BRIDGED is the older OP-bridged USDT, not USDT0)." },
+  destination_network: { type: "string", enum: RECTA_NETWORK_KEYS },
+  destination_asset: { type: "string", enum: RECTA_ASSET_KEYS, description: "Defaults to the same token on the destination network." },
 } as const;
 
 const EVALUATE_INPUT = {
@@ -89,7 +91,7 @@ const EVALUATE_INPUT = {
   properties: {
     ...ROUTE,
     amount: { type: "string", description: "How much of source_asset to send, in whole tokens (not cents, not wei): \"100\" with USDC means 100 USDC. Minimum 3.5 for stablecoins (about 3.5 USD). Recta sets no maximum; this server refuses more than the operator's limit (RECTA_MAX_AMOUNT, default 1000)." },
-    baseline_provider: { type: "string", description: "The route you would use without Recta, one of the corridor's declarable_baselines in recta_fit (GET /v1/golden-corridor/fit): across, stargate_v2, usdt0, usdg_oft, debridge_dln or lifi (LI.FI: declarable where recta_fit lists lifi in declarable_baselines, never with latency_class SECONDS or MINUTES; Recta reads LI.FI's own transaction, fee included). The saving is measured against it. Relay is compared but cannot be declared, and CCTP needs a destination execution authority this tool does not send." },
+    baseline_provider: { type: "string", enum: RECTA_PROVIDER_KEYS, description: "The route you would use without Recta, one of the corridor's declarable_baselines in recta_fit (GET /v1/golden-corridor/fit): across, stargate_v2, usdt0, usdg_oft, debridge_dln or lifi (LI.FI: declarable where recta_fit lists lifi in declarable_baselines, never with latency_class SECONDS or MINUTES; Recta reads LI.FI's own transaction, fee included). The saving is measured against it. Relay is compared but cannot be declared, and CCTP needs a destination execution authority this tool does not send." },
     recipient: { type: "string", description: "Destination address; defaults to the local wallet. Any other address must be on the operator's list (RECTA_ALLOWED_RECIPIENTS), or the evaluation is refused before anything is signed." },
     guarantee_class: { type: "string", enum: ["COMMITTED_ENFORCED", "ANY"], description: "Default ANY." },
     latency_class: { type: "string", enum: ["SECONDS", "MINUTES", "FINALITY_BOUND", "ANY"], description: "Default ANY." },
@@ -117,7 +119,7 @@ const PREFLIGHT_INPUT = {
   properties: {
     ...ROUTE,
     amount: { type: "string", description: "How much of source_asset to send, in whole tokens: \"1000\" with USDC means 1,000 USDC." },
-    baseline_provider: { type: "string", description: "Optional: the route you would use without Recta, e.g. lifi, across, stargate_v2, cctp_v2_standard. Absent: lifi (LI.FI's own quote), or across where LI.FI does not apply." },
+    baseline_provider: { type: "string", enum: RECTA_PROVIDER_KEYS, description: "Optional: the route you would use without Recta. Absent: lifi (LI.FI's own quote), or across where LI.FI does not apply." },
     sender: { type: "string", description: "Optional: the EVM address the transfer would leave from, for the most exact figure. With a key it is ignored: the sender is the local wallet." },
     recipient: { type: "string", description: "Optional: the receiving address." },
   },
@@ -128,7 +130,7 @@ const PREFLIGHT_INPUT = {
 export const TOOLS = [
   {
     name: "recta_preflight",
-    description: "Call before any cross-chain USDC/USDT transfer (free, no signature, no key, stores nothing). Give the corridor and the amount, and optionally the route you would use (baseline_provider). Returns your route's estimated total cost in USDC and its arrival time; and, when Recta proves a cheaper route, the saving (a proven lower bound), Recta's 5 % fee, that route's total cost and arrival, and execute_via_recta: the body to sign to get the route. Example: base -> arbitrum, 1000 USDC, against lifi. 3 a day per IP address.",
+    description: "Call before any cross-chain USDC/USDT transfer (free, no signature, no key, stores nothing). Give the corridor and the amount, and optionally the route you would use (baseline_provider). Returns your route's estimated total cost in USDC and its arrival time; and, when Recta proves a cheaper route, the saving (a proven lower bound), Recta's 5 % fee, that route's total cost and arrival, and execute_via_recta: the body to sign to get the route. Example: base -> arbitrum, 1000 USDC, against lifi. 20 a day per IP address.",
     inputSchema: PREFLIGHT_INPUT,
   },
   {
@@ -240,7 +242,7 @@ export function createLocalServer(options: LocalServerOptions) {
       source_network: source,
       source_asset: str(args, "source_asset"),
       destination_network: str(args, "destination_network"),
-      destination_asset: opt(args, "destination_asset") ?? str(args, "source_asset"),
+      destination_asset: opt(args, "destination_asset") ?? sameAssetOn(args),
       amount: str(args, "amount"),
       // The client executes only the source side: no destination transaction is ever committed to.
       constraints: { guarantee_class: opt(args, "guarantee_class") ?? "ANY", latency_class: opt(args, "latency_class") ?? "ANY", destination_execution: "NONE" },
@@ -251,11 +253,14 @@ export function createLocalServer(options: LocalServerOptions) {
     };
   }
 
-  async function call(name: string, args: Json): Promise<unknown> {
+  async function call(name: string, given: Json): Promise<unknown> {
+    // BIT-OPS-207: names, amount and classes read as Recta reads them («Base Mainnet», «usdc», «LI.FI»), before
+    // any check, signature or request, so the request signed and the one checked later are the same.
+    const args = preflightNormalizedOf(given).body as Json;
     if (options.keyless === true && !KEYLESS_TOOLS.has(name)) throw new RectaCheckError("no_key", `${name} needs the wallet's key: set RECTA_PRIVATE_KEY (a dedicated wallet); without it only recta_preflight, recta_fit and recta_trial_evaluation run`);
     switch (name) {
       case "recta_fit": {
-        const q = new URLSearchParams({ source_network: str(args, "source_network"), source_asset: str(args, "source_asset"), destination_network: str(args, "destination_network"), destination_asset: opt(args, "destination_asset") ?? str(args, "source_asset") });
+        const q = new URLSearchParams({ source_network: str(args, "source_network"), source_asset: str(args, "source_asset"), destination_network: str(args, "destination_network"), destination_asset: opt(args, "destination_asset") ?? sameAssetOn(args) });
         const r = await doFetch(`${pins.RECTA_ORIGIN}/v1/golden-corridor/fit?${q.toString()}`, { headers: { accept: "application/json" } });
         return await r.json();
       }
@@ -404,4 +409,12 @@ export function createLocalServer(options: LocalServerOptions) {
   }
 
   return { handle, call };
+}
+
+/** BIT-OPS-207: the source asset on the destination network, under the key it is served there (USDC toward BNB Chain is
+ *  USDC_BINANCE_PEG). */
+function sameAssetOn(args: Record<string, unknown>): string {
+  const source = args["source_asset"];
+  if (typeof source !== "string") throw new RectaCheckError("input", "source_asset is required");
+  return assetKeyOf(source, typeof args["destination_network"] === "string" ? args["destination_network"] : undefined) ?? source;
 }

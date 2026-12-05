@@ -37,7 +37,7 @@ export const character = {
 | `RECTA_FIT` | Is a corridor covered by Recta? |
 | `RECTA_TRIAL_EVALUATION` | The older unsigned saving check. |
 
-3 free checks a day per IP address. elizaOS 1.x actions take no `parameters`, so there the actions answer
+20 free preflight checks a day per IP address (3 for the older trial). elizaOS 1.x actions take no `parameters`, so there the actions answer
 `MISSING_PARAMETERS` and never call Recta.
 
 This package is the elizaOS registry entry for `@recta/mcp/elizaos`, which holds the implementation; to sign and

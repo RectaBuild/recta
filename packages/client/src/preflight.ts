@@ -1,5 +1,6 @@
 import { CLIENT_VERSION, RECTA_ORIGIN } from "./constants.js";
 import { PINNED_ROUTES } from "./pinned-routes.js";
+import type { RectaAsset, RectaNetwork, RectaProvider } from "./names.js";
 
 /**
  * Recta Preflight (POST https://api.recta.build/v1/preflight): a free, unsigned check before a cross-chain USDC/USDT
@@ -12,17 +13,17 @@ export const PREFLIGHT_PATH = "/v1/preflight";
 export const PREFLIGHT_USER_AGENT = `recta-client/${CLIENT_VERSION} (preflight)`;
 
 export interface PreflightTransfer {
-  /** Network keys as Recta names them: base, arbitrum, ethereum, optimism, polygon… */
-  readonly source_network: string;
-  /** USDC, USDT… */
-  readonly source_asset: string;
-  readonly destination_network: string;
+  /** Recta's network key (your editor lists them), or any name Recta reads: "Ethereum Mainnet", "BSC", 8453… */
+  readonly source_network: RectaNetwork | (string & {});
+  /** USDC, USDT… (or "usd coin", "tether"…) */
+  readonly source_asset: RectaAsset | (string & {});
+  readonly destination_network: RectaNetwork | (string & {});
   /** USDC, USDT… (required by the preflight, even when it is the source asset). */
-  readonly destination_asset: string;
+  readonly destination_asset: RectaAsset | (string & {});
   /** Whole tokens: "1000" (or 1000) with USDC is 1,000 USDC. */
   readonly amount: string | number | bigint;
-  /** The route you would use (lifi, across, stargate_v2, cctp_v2_standard…). Absent: LI.FI, or Across where LI.FI does not apply. */
-  readonly baseline_provider?: string;
+  /** The route you would use (one of RECTA_PROVIDER_KEYS). Absent: LI.FI, or Across where LI.FI does not apply. */
+  readonly baseline_provider?: RectaProvider | (string & {});
   /** Your sending address, for the most exact figure. */
   readonly sender?: string;
   readonly recipient?: string;

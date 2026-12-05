@@ -98,7 +98,7 @@ The minimum is 3.5 for stablecoins (about 3.5 USD). Recta sets no maximum, but t
 
 | Tool | Signs or sends | What it does |
 | --- | --- | --- |
-| `recta_preflight` | nothing | Start here, before any cross-chain USDC/USDT transfer: your route's total cost (USDC) and arrival time, and whether Recta proves a cheaper route (saving, fee, its cost and arrival, and the body to sign to get it). Needs only the corridor and the amount; `baseline_provider` defaults to LI.FI (Across where LI.FI does not apply). Nothing stored, 3 a day per IP address. |
+| `recta_preflight` | nothing | Start here, before any cross-chain USDC/USDT transfer: your route's total cost (USDC) and arrival time, and whether Recta proves a cheaper route (saving, fee, its cost and arrival, and the body to sign to get it). Needs only the corridor and the amount; `baseline_provider` defaults to LI.FI (Across where LI.FI does not apply). Nothing stored, 20 a day per IP address. |
 | `recta_fit` | nothing | Does Recta cover this corridor, and which contracts would a route touch? |
 | `recta_evaluate` | a request signature | Asks Recta whether a cheaper route than `baseline_provider` can be proven. Free. |
 | `recta_trial_evaluation` | nothing | The same question unsigned: only whether a saving exists, its amount and Recta's 5 %. No route, nothing stored, 3 a day per IP address. Without a key, pass `sender` (or set `RECTA_ADDRESS`). |
@@ -111,6 +111,13 @@ The minimum is 3.5 for stablecoins (about 3.5 USD). Recta sets no maximum, but t
 | `recta_ledger` | a request signature | The wallet's Recta fees and whether each was collected. |
 
 `recta_execute`, `recta_pay_debt` and `recta_approve_fee` are not even listed to the agent unless execution is enabled.
+
+## Network, asset and route names
+
+Every tool lists Recta's networks, assets and routes as choices (`enum` in its input schema). Common names are read as
+those keys before anything is signed: any case, `"Ethereum Mainnet"`, `"BSC"`, `"Arbitrum One"`, a chain ID such as
+`8453`, `"eip155:8453"`, `"Tether"`, `"LI.FI"`. A misspelt name is not guessed before a signature; `recta_preflight` and
+`recta_fit` pass it to the service, which reads it and says what it understood.
 
 ## Paying the fee
 
@@ -348,8 +355,8 @@ The free tools as elizaOS 2.x actions: `RECTA_PREFLIGHT` (call it before bridgin
 cheaper route, with only the corridor and the amount), `RECTA_FIT` and `RECTA_TRIAL_EVALUATION`. No key: the plugin
 signs nothing and sends nothing. It asks Recta, unsigned, whether a cheaper provable route exists for a cross-chain stablecoin
 transfer the agent would make anyway, for example with LI.FI (`baseline_provider: "lifi"`) or Across
-(`"across"`), and what Recta's 5 % of that saving would be. Recta allows 3 free checks a day per IP address
-(`RECTA_PREFLIGHT` or `RECTA_TRIAL_EVALUATION`): every call counts, so call it once per transfer you are about to make. A transfer to Solana needs a
+(`"across"`), and what Recta's 5 % of that saving would be. Recta allows 20 free preflight checks a day per IP address
+(`RECTA_PREFLIGHT`; 3 for `RECTA_TRIAL_EVALUATION`): every call counts, so call it once per transfer you are about to make. A transfer to Solana needs a
 base58 `recipient`.
 
 ```ts

@@ -1,4 +1,5 @@
 import { keccak256, type Hex } from "viem";
+import { preflightNormalizedOf } from "./names.js";
 import { checkExecutionArtifact, type CheckedArtifact, type EvaluationRequestView } from "./artifact.js";
 import { FEE_CHAIN_ID, ISSUED_AT_HEADER, PATHS, RECTA_ORIGIN, SIGNATURE_HEADER, SIGNED_REQUEST_PREFIX, SIGNER_CHAIN_HEADER, SIGNER_HEADER, SMART_ACCOUNT_SIGNED_REQUEST_PREFIX, USER_AGENT } from "./constants.js";
 import { RectaCheckError, RectaDebtError, RectaHttpError, RectaSendUnknownError } from "./errors.js";
@@ -172,7 +173,9 @@ export function createRectaClient(options: RectaClientOptions) {
   }
 
   /** Step 1: a durable decision (free). Throws RectaDebtError when the sender owes a fee first. */
-  async function evaluate(request: EvaluationRequestView & Record<string, unknown>, opts: { readonly idempotencyKey?: string } = {}): Promise<Record<string, unknown>> {
+  async function evaluate(given: EvaluationRequestView & Record<string, unknown>, opts: { readonly idempotencyKey?: string } = {}): Promise<Record<string, unknown>> {
+    // BIT-OPS-207: names read as Recta reads them («Base Mainnet», «usdc», «LI.FI») before the body is signed.
+    const request = canonicalRequest(given);
     if (typeof request.sender !== "string" || request.sender.toLowerCase() !== payer) throw new RectaCheckError("sender", "the request's sender must be the signer");
     // Recta accepts a smart account on Base only (its address proves one account on one chain).
     if (smart && request.source_network !== "base") throw new RectaCheckError("source_network", "a smart account's transfer must start from Base (source_network: base)");
@@ -195,7 +198,7 @@ export function createRectaClient(options: RectaClientOptions) {
   async function authorizeFee(resultId: string, opts: { readonly dryRun?: boolean; readonly request?: EvaluationRequestView } = {}): Promise<{ readonly fee: FeeOutcome; readonly artifact: unknown }> {
     const id = resultIdOf(resultId);
     const artifactPath = `${PATHS.evaluations}/${id}/execution-artifact`;
-    const reserve = opts.request === undefined ? 0n : routeReserveOf(opts.request);
+    const reserve = opts.request === undefined ? 0n : routeReserveOf(canonicalRequest(opts.request));
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const a = await call("GET", artifactPath);
       if (a.status === 200) {
@@ -239,14 +242,16 @@ export function createRectaClient(options: RectaClientOptions) {
   }
 
   /** Checks the artifact against the request and the package's pinned routes; nothing is sent. */
-  async function check(resultId: string, artifact: unknown, request: EvaluationRequestView): Promise<CheckedArtifact> {
+  async function check(resultId: string, artifact: unknown, given: EvaluationRequestView): Promise<CheckedArtifact> {
+    const request = canonicalRequest(given);
     await walletPolicy();
     return checkExecutionArtifact(artifact, { resultId: resultIdOf(resultId), request, limits: { signer: payer, nowUnix: nowUnix(), maxNativeValueWei: limits.maxNativeValueWei, minOutputBps: limits.minOutputBps } });
   }
 
   /** Step 3: checks, then sends the transactions in order: each mined successfully before the next, or, with a signer
    *  that can (`sendInSequence`), all of them back to back and then awaited (`executeInSequence`). */
-  async function execute(resultId: string, artifact: unknown, request: EvaluationRequestView): Promise<{ readonly approvalTxHash?: Hex; readonly originTxHash: Hex }> {
+  async function execute(resultId: string, artifact: unknown, given: EvaluationRequestView): Promise<{ readonly approvalTxHash?: Hex; readonly originTxHash: Hex }> {
+    const request = canonicalRequest(given);
     // The last moment before anything is sent: with a fee authorized for this decision, the payer must still hold it
     // in USDC on Base (plus the transfer itself when it starts from Base USDC) with the Permit2 allowance for it.
     const fee = feeAmounts.get(resultIdOf(resultId));
@@ -387,3 +392,8 @@ export function createRectaClient(options: RectaClientOptions) {
 }
 
 export type RectaClient = ReturnType<typeof createRectaClient>;
+
+/** BIT-OPS-207: a request with its names, amount and classes in Recta's canonical form (the same reading as the service). */
+function canonicalRequest<T extends object>(request: T): T {
+  return preflightNormalizedOf(request).body as T;
+}
