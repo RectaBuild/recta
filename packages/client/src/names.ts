@@ -30,7 +30,10 @@ export const RECTA_ASSET_KEYS: readonly string[] = Object.freeze(["BTC", "ETH", 
 /** Lowercase letters and digits only: «Ethereum Mainnet», «ethereum-mainnet» and «ETHEREUM_MAINNET» are one name. */
 const compact = (s: string): string => plain(s).replace(/[^a-z0-9]/g, "");
 /** Lowercase without accents («Etheréum» is «ethereum»). */
-const plain = (s: string): string => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const plain = (s: string): string => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+/** Fable #391 F-1 / re-audit B3: after accents are dropped, a name must be printable ASCII (no «ⓔthereum», full-width
+ *  digits, zero-width or control characters). */
+const readable = (s: string): boolean => /^[\x20-\x7e]*$/.test(plain(s));
 /** Longest text read as a name; anything longer is left as sent. */
 const MAX_NAME = 64;
 
@@ -65,11 +68,11 @@ const NETWORK_ALIASES: Readonly<Record<string, readonly string[]>> = Object.free
   optimism: ["op", "opmainnet", "optimismmainnet"],
   polygon: ["matic", "pol", "polygonpos", "polygonmainnet", "maticmainnet"],
   avalanche: ["avax", "avalanchec", "avalanchecchain", "avaxc", "avaxcchain", "cchain"],
-  bnb_chain: ["bsc", "bnb", "bnbchain", "bnbsmartchain", "binancesmartchain", "bep20", "bscmainnet"],
+  bnb_chain: ["bsc", "bnb", "bnbchain", "bnbsmartchain", "binancesmartchain", "bep20", "bscmainnet", "binance"],
   linea: ["lineamainnet"],
   unichain: ["unichainmainnet"],
   ink: ["inkmainnet"],
-  hyperevm: ["hyperliquid", "hyperliquidevm"],
+  hyperevm: ["hyperliquidevm"],
   monad: ["monadmainnet"],
   arc: ["arcmainnet"],
   robinhood_chain: ["robinhood", "robinhoodchain"],
@@ -101,9 +104,24 @@ const CHAIN_ID_TO_NETWORK: ReadonlyMap<bigint, string> = new Map([
  * Another chain, a test network or a word that changes which chain is meant: never read as a served network, even inside
  * brackets («Ethereum (Sepolia)», «opBNB Chain», «Arbitrum Nova», «Bitcoin SV», «Polygon zkEVM», «Linera»).
  */
-const OTHER_CHAIN_WORDS = /(test|devnet|sepolia|goerli|holesky|hoodi|amoy|mumbai|fuji|chapel|shasta|nile|signet|regtest|nova|zk|cardona|bartio|opbnb|bob|blast|mint|sei|okx|linera|litecoin|bitcoinsv|bsv|cash|classic|gold|ethw|ethpow|xchain|pchain|l2|layer2|rollup|subnet|sidechain|beacon|bridged|wrapped|staging|local|fork|old|legacy|v1)/;
+const OTHER_CHAIN_WORDS = /(test|devnet|sepolia|goerli|holesky|hoodi|amoy|mumbai|fuji|chapel|shasta|nile|signet|regtest|nova|zk|cardona|bartio|opbnb|bob|blast|mint|sei|okx|linera|litecoin|bitcoinsv|bsv|cash|classic|gold|ethw|ethpow|xchain|pchain|subnet|sidechain|beacon|bridged|wrapped|staging|local|fork|old|legacy|v1)/;
 /** Filler words, read only whole («Ethereum Mainnet», «Linea network», «the BNB chain»). */
-const FILLER_WORDS: ReadonlySet<string> = new Set(["mainnet", "network", "blockchain", "chain", "main", "net", "the", "l1", "evm", "one"]);
+const FILLER_WORDS: ReadonlySet<string> = new Set(["mainnet", "network", "blockchain", "chain", "main", "net", "the", "l1", "evm", "one", "l2", "layer2", "rollup", "id", "chainid"]);
+/** Fable re-audit A3/A4: filler words that name a kind of chain fit only those chains («Hyperliquid L1» is HyperCore,
+ *  «Avalanche L1» a subnet, «Ethereum L2» none). */
+const FILLER_ONLY_FOR: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  l1: ["ethereum", "bitcoin_l1"],
+  one: ["arbitrum"],
+  l2: L2_NETWORKS(), layer2: L2_NETWORKS(), rollup: L2_NETWORKS(),
+});
+function L2_NETWORKS(): readonly string[] { return ["arbitrum", "base", "optimism", "linea", "unichain", "ink"]; }
+/** Gas paid in ETH: «Base (ETH)», «Arbitrum One (ETH)» as exchanges label them. */
+const ETH_GAS_NETWORKS: ReadonlySet<string> = new Set(["ethereum", ...L2_NETWORKS()]);
+/** Names read only in the free checks that list what they read: they may mean a neighbour Recta does not serve
+ *  («Hyperliquid» alone can be HyperCore). */
+const NETWORK_NEAR_ONLY: ReadonlyMap<string, string> = new Map([["hyperliquid", "hyperevm"]]);
+/** Another chain one slip from a served name: never read from a slip. */
+const OTHER_CHAIN_SLIPS: ReadonlySet<string> = new Set(["litcoin", "lightcoin", "inichain", "gonad", "nomad", "linear", "alinea", "arbitrumnova", "bitcoins"]);
 
 /** The network a written chain ID names: decimal, 0x hex or eip155:<id> only (never «1.0» or «Base (84532)»). */
 function networkOfChainId(text: string): string | undefined {
@@ -114,7 +132,7 @@ function networkOfChainId(text: string): string | undefined {
 /** The network key a name means, or undefined. With `near`, a slip in a long name pointing to one network alone is read. */
 export function networkKeyOf(raw: unknown, options: ReadOptions = {}): string | undefined {
   if (typeof raw === "number") return Number.isSafeInteger(raw) && raw > 0 ? CHAIN_ID_TO_NETWORK.get(BigInt(raw)) : undefined;
-  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_NAME) return undefined;
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_NAME || !readable(raw)) return undefined;
   const text = plain(raw.trim());
   const byId = networkOfChainId(text);
   if (byId !== undefined) return byId;
@@ -129,21 +147,31 @@ export function networkKeyOf(raw: unknown, options: ReadOptions = {}): string | 
     const innerId = /^[0-9a-fx:]+$/i.test(inner) ? networkOfChainId(inner) : undefined;
     const outer = networkKeyOf(bracket[1]!, options);
     if (/^[0-9a-fx:]+$/i.test(inner)) return innerId !== undefined && innerId === outer ? outer : undefined;
+    // «Ethereum (ERC20)», «Tron (TRC20)», «Polygon (MATIC)», «Base (L2)», «Base (ETH)»: the bracket names the same
+    // network, its kind or its gas token; anything else is read with the name.
+    if (outer !== undefined) {
+      const innerKey = networkKeyOf(inner);
+      const kind = compact(inner);
+      if (innerKey === outer || (innerKey === "ethereum" && ETH_GAS_NETWORKS.has(outer)) || (FILLER_ONLY_FOR[kind] ?? []).includes(outer)) return outer;
+    }
     name = `${bracket[1]} ${inner}`;
   }
   const words = name.split(/[^a-z0-9]+/).filter((w) => w.length > 0);
   const kept = words.filter((w) => !FILLER_WORDS.has(w));
+  const fits = (key: string): boolean => words.every((w) => FILLER_ONLY_FOR[w] === undefined || FILLER_ONLY_FOR[w]!.includes(key));
+  // «chain 8453», «chain id 8453».
+  if (kept.length === 1 && /^[0-9]+$/.test(kept[0]!)) return networkOfChainId(kept[0]!);
   const forms = [...new Set([compact(name), kept.join("")])].filter((f) => f.length > 0);
   for (const form of forms) {
-    const hit = NETWORK_BY_NAME.get(form);
-    if (hit !== undefined) return hit;
+    const hit = NETWORK_BY_NAME.get(form) ?? (options.near === true ? NETWORK_NEAR_ONLY.get(form) : undefined);
+    if (hit !== undefined) return form === compact(name) && NETWORK_BY_NAME.get(form) !== undefined ? hit : fits(hit) ? hit : undefined;
   }
   if (options.near !== true) return undefined;
   // A slip in a long filler word too («mainet», «netwrok»).
   const form = kept.filter((w) => !(w.length >= 6 && ["mainnet", "network", "blockchain"].some((f) => distance(w, f) <= 1))).join("");
-  if (form.length < 5 || /[0-9]/.test(form)) return undefined;
+  if (form.length < 5 || /[0-9]/.test(form) || OTHER_CHAIN_SLIPS.has(form)) return undefined;
   const near = nearestOf(form, NETWORK_NEAR);
-  return near !== undefined && near.unique && near.d <= (form.length >= 10 ? 2 : 1) ? near.key : undefined;
+  return near !== undefined && near.unique && near.d <= (form.length >= 10 ? 2 : 1) && plausibleSlip(form, near.name) && fits(near.key) ? near.key : undefined;
 }
 
 /** Names for each asset (compacted) beyond the key itself. Only exact names: tickers are never read from a slip. */
@@ -177,18 +205,25 @@ const PLAIN_ON_NETWORK: Readonly<Record<string, Readonly<Record<string, string>>
  * slip in a long name («tehter») that is not another token's own name.
  */
 export function assetKeyOf(raw: unknown, network?: string, options: ReadOptions = {}): string | undefined {
-  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_NAME) return undefined;
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_NAME || !readable(raw.replace(/₮/g, "t"))) return undefined;
   // «USD₮0», as Tether's own contracts name USDT0.
   const name = compact(raw.trim().replace(/₮/g, "t"));
   const onNetwork = network === undefined ? undefined : PLAIN_ON_NETWORK[network]?.[name];
   if (onNetwork !== undefined) return onNetwork;
   const key = ASSET_BY_NAME.get(name);
-  if (key !== undefined) return key;
+  if (key !== undefined) return pegOn(key, network);
   if (options.near !== true || name.length < 6 || /[0-9]/.test(name) || OTHER_TOKEN_WORDS.test(name)) return undefined;
   const near = nearestOf(name, ASSET_NEAR);
-  if (near === undefined || !near.unique || near.d > 1) return undefined;
-  const plainName = [...ASSET_NEAR].find(([, k]) => k === near.key)![0];
-  return (network === undefined ? undefined : PLAIN_ON_NETWORK[network]?.[plainName]) ?? near.key;
+  if (near === undefined || !near.unique || near.d > 1 || !plausibleSlip(name, near.name)) return undefined;
+  // Fable re-audit A1: a name holding another ticker («usdt coin», «usde coin», «tether usds») is that token.
+  const ticker = /usd[a-z]/.exec(name.replace(/usdollar/g, ""))?.[0];
+  if (ticker !== undefined && ticker !== ({ USDC: "usdc", USDT: "usdt" } as Readonly<Record<string, string>>)[near.key]) return undefined;
+  return pegOn(near.key, network);
+}
+
+/** On BNB Chain the only USDC and USDT are Binance-Peg: any name of them means that key there (re-audit B7). */
+function pegOn(key: string, network: string | undefined): string {
+  return (network === undefined ? undefined : PLAIN_ON_NETWORK[network]?.[key.toLowerCase()]) ?? key;
 }
 
 /** Edit distance with a swap of two neighbouring letters counted as one slip («polgyon»); names are short. */
@@ -206,25 +241,37 @@ function distance(a: string, b: string): number {
 }
 
 /** The key whose name is nearest to `name`, its distance, and whether no other key is as near. */
-function nearestOf(name: string, names: ReadonlyMap<string, string>): { readonly key: string; readonly d: number; readonly unique: boolean } | undefined {
+function nearestOf(name: string, names: ReadonlyMap<string, string>): { readonly key: string; readonly name: string; readonly d: number; readonly unique: boolean } | undefined {
   if (name.length > 40) return undefined;
-  let best: { key: string; d: number; unique: boolean } | undefined;
+  let best: { key: string; name: string; d: number; unique: boolean } | undefined;
   for (const [alias, key] of names) {
     const d = distance(name, alias);
-    if (best === undefined || d < best.d) best = { key, d, unique: true };
+    if (best === undefined || d < best.d) best = { key, name: alias, d, unique: true };
     else if (d === best.d && key !== best.key) best.unique = false;
   }
   return best;
 }
 
+/**
+ * Fable re-audit A1/A2: a slip people make, not another name. The first letter must be the same («gonad», «aether»,
+ * «ebridge» are other names), and the whole name plus one more letter is another name («bitcoinz», «linear»,
+ * «ethereumx») unless the letter is doubled («bitcoinn»).
+ */
+function plausibleSlip(written: string, target: string): boolean {
+  if (written[0] !== target[0]) return false;
+  if (written.length === target.length + 1 && written.startsWith(target)) return written.at(-1) === target.at(-1);
+  return true;
+}
+
 /** The network key to suggest for an unreadable name (never one that names another chain). */
 export function closestNetworkOf(raw: unknown): string | undefined {
   const known = networkKeyOf(raw, { near: true });
-  if (known !== undefined || typeof raw !== "string" || raw.length > MAX_NAME || OTHER_CHAIN_WORDS.test(compact(raw))) return known;
+  if (known !== undefined || typeof raw !== "string" || raw.length > MAX_NAME || !readable(raw) || OTHER_CHAIN_WORDS.test(compact(raw))) return known;
   const name = compact(raw);
   if (name.length < 4 || /[0-9]/.test(name)) return undefined;
+  if (OTHER_CHAIN_SLIPS.has(name)) return undefined;
   const near = nearestOf(name, NETWORK_NEAR);
-  return near !== undefined && near.unique && near.d <= Math.max(1, Math.floor(name.length / 3)) ? near.key : undefined;
+  return near !== undefined && near.unique && near.d <= Math.max(1, Math.floor(name.length / 3)) && plausibleSlip(name, near.name) ? near.key : undefined;
 }
 
 /** Every route key a body may name as `baseline_provider`, sorted. */
@@ -247,6 +294,8 @@ const PROVIDER_ALIASES: Readonly<Record<string, readonly string[]>> = Object.fre
 const PROVIDER_NEAR: ReadonlyMap<string, string> = new Map([["chainflip", "chainflip"], ["thorchain", "thorchain"], ["debridge", "debridge_dln"], ["stargatev2", "stargate_v2"], ["acrossprotocol", "across"]]);
 /** Other bridges, never read as one of Recta's routes («Starkgate», «Stargate v1», «op bridge»). */
 const OTHER_ROUTE_WORDS = /(starkgate|v1|opbridge|zkbridge|hop|synapse|orbiter|cbridge|wormhole|allbridge|meson|rhino|squid|socket|bungee|mayan|symbiosis|connext|everclear|native|canonical|official)/;
+/** Other names one slip from a route's (Tor, a clip): never read from a slip. */
+const OTHER_ROUTE_SLIPS: ReadonlySet<string> = new Set(["torchain", "chainclip", "chainslip", "ebridge", "rebridge"]);
 const PROVIDER_BY_NAME: ReadonlyMap<string, string> = (() => {
   const m = new Map<string, string>();
   for (const key of RECTA_PROVIDER_KEYS) {
@@ -261,14 +310,14 @@ const PROVIDER_BY_NAME: ReadonlyMap<string, string> = (() => {
 /** The route key a name means («LI.FI», «Stargate», «deBridge»), or undefined; with `near`, one slip in a name of 7
  *  letters or more («Stargte v2», «Chainfilp»). */
 export function providerKeyOf(raw: unknown, options: ReadOptions = {}): string | undefined {
-  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_NAME) return undefined;
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_NAME || !readable(raw)) return undefined;
   const name = compact(raw.trim());
-  if (OTHER_ROUTE_WORDS.test(name)) return undefined;
+  if (OTHER_ROUTE_WORDS.test(name) || OTHER_ROUTE_SLIPS.has(name)) return undefined;
   const hit = PROVIDER_BY_NAME.get(name);
   if (hit !== undefined || options.near !== true || name.length < 7) return hit;
   const near = nearestOf(name, PROVIDER_NEAR);
-  if (near === undefined || !near.unique || near.d > 1) return undefined;
-  const target = [...PROVIDER_NEAR].find(([, k]) => k === near.key)![0];
+  if (near === undefined || !near.unique || near.d > 1 || !plausibleSlip(name, near.name)) return undefined;
+  const target = near.name;
   return target.replace(/[^0-9]/g, "") === name.replace(/[^0-9]/g, "") ? near.key : undefined;
 }
 

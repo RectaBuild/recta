@@ -97,7 +97,7 @@ const bridgeTool = withPreflightTool(myBridgeTool, (input) =>
 
 `preflight(transfer)` makes one check directly; `transferFromChainTokens` and `lifiTransfer` turn chain ids, token
 addresses and atomic amounts into Recta's network and asset keys. Requests carry `recta-client/<version> (preflight)`
-and nothing else about you. 3 free checks a day per IP address.
+and nothing else about you. 20 free preflight checks a day per IP address.
 
 ## Network, asset and route names
 

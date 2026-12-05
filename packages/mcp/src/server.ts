@@ -83,7 +83,7 @@ const ROUTE = {
   source_network: { type: "string", enum: RECTA_NETWORK_KEYS, description: "Source network. Other names are read too (\"Ethereum Mainnet\", \"BSC\", a chain ID)." },
   source_asset: { type: "string", enum: RECTA_ASSET_KEYS, description: "Asset moved (on BNB Chain USDC and USDT are the Binance-Peg keys; on Optimism, USDT_OP_BRIDGED is the older OP-bridged USDT, not USDT0)." },
   destination_network: { type: "string", enum: RECTA_NETWORK_KEYS },
-  destination_asset: { type: "string", enum: RECTA_ASSET_KEYS, description: "Defaults to source_asset." },
+  destination_asset: { type: "string", enum: RECTA_ASSET_KEYS, description: "Defaults to the same token on the destination network." },
 } as const;
 
 const EVALUATE_INPUT = {
@@ -254,7 +254,7 @@ export function createLocalServer(options: LocalServerOptions) {
   }
 
   async function call(name: string, given: Json): Promise<unknown> {
-    // BIT-OPS-207: names, amount and classes read as Recta reads them («Base Mainnet», «usdc», «LI.FI», "1,000"), before
+    // BIT-OPS-207: names, amount and classes read as Recta reads them («Base Mainnet», «usdc», «LI.FI»), before
     // any check, signature or request, so the request signed and the one checked later are the same.
     const args = preflightNormalizedOf(given).body as Json;
     if (options.keyless === true && !KEYLESS_TOOLS.has(name)) throw new RectaCheckError("no_key", `${name} needs the wallet's key: set RECTA_PRIVATE_KEY (a dedicated wallet); without it only recta_preflight, recta_fit and recta_trial_evaluation run`);

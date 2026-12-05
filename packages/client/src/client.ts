@@ -174,7 +174,7 @@ export function createRectaClient(options: RectaClientOptions) {
 
   /** Step 1: a durable decision (free). Throws RectaDebtError when the sender owes a fee first. */
   async function evaluate(given: EvaluationRequestView & Record<string, unknown>, opts: { readonly idempotencyKey?: string } = {}): Promise<Record<string, unknown>> {
-    // BIT-OPS-207: names read as Recta reads them («Base Mainnet», «usdc», «LI.FI», "1,000") before the body is signed.
+    // BIT-OPS-207: names read as Recta reads them («Base Mainnet», «usdc», «LI.FI») before the body is signed.
     const request = canonicalRequest(given);
     if (typeof request.sender !== "string" || request.sender.toLowerCase() !== payer) throw new RectaCheckError("sender", "the request's sender must be the signer");
     // Recta accepts a smart account on Base only (its address proves one account on one chain).
