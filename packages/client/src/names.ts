@@ -68,7 +68,7 @@ const NETWORK_ALIASES: Readonly<Record<string, readonly string[]>> = Object.free
   optimism: ["op", "opmainnet", "optimismmainnet"],
   polygon: ["matic", "pol", "polygonpos", "polygonmainnet", "maticmainnet"],
   avalanche: ["avax", "avalanchec", "avalanchecchain", "avaxc", "avaxcchain", "cchain"],
-  bnb_chain: ["bsc", "bnb", "bnbchain", "bnbsmartchain", "binancesmartchain", "bep20", "bscmainnet", "binance"],
+  bnb_chain: ["bsc", "bnb", "bnbchain", "bnbsmartchain", "binancesmartchain", "bep20", "bscmainnet", "binance", "bnbsmart", "binancesmart"],
   linea: ["lineamainnet"],
   unichain: ["unichainmainnet"],
   ink: ["inkmainnet"],
@@ -113,6 +113,8 @@ const FILLER_ONLY_FOR: Readonly<Record<string, readonly string[]>> = Object.free
   l1: ["ethereum", "bitcoin_l1"],
   one: ["arbitrum"],
   l2: L2_NETWORKS(), layer2: L2_NETWORKS(), rollup: L2_NETWORKS(),
+  // Fable N2: «Solana EVM» is Neon, not Solana.
+  evm: Object.keys(EVM_CHAIN_IDS),
 });
 function L2_NETWORKS(): readonly string[] { return ["arbitrum", "base", "optimism", "linea", "unichain", "ink"]; }
 /** Gas paid in ETH: «Base (ETH)», «Arbitrum One (ETH)» as exchanges label them. */
@@ -152,15 +154,22 @@ export function networkKeyOf(raw: unknown, options: ReadOptions = {}): string | 
     if (outer !== undefined) {
       const innerKey = networkKeyOf(inner);
       const kind = compact(inner);
-      if (innerKey === outer || (innerKey === "ethereum" && ETH_GAS_NETWORKS.has(outer)) || (FILLER_ONLY_FOR[kind] ?? []).includes(outer)) return outer;
+      // Fable N1: the gas rule only for the token's own name («Base (Ethereum)», «ARB (ERC20)», «Base (eip155:1)» are not it).
+      if (innerKey === outer || (["eth", "ether"].includes(kind) && ETH_GAS_NETWORKS.has(outer)) || (FILLER_ONLY_FOR[kind] ?? []).includes(outer)) return outer;
     }
     name = `${bracket[1]} ${inner}`;
   }
+  // «Base Layer 2», «layer-1».
+  name = name.replace(/\blayer[\s_-]*([12])\b/g, "l$1");
   const words = name.split(/[^a-z0-9]+/).filter((w) => w.length > 0);
   const kept = words.filter((w) => !FILLER_WORDS.has(w));
   const fits = (key: string): boolean => words.every((w) => FILLER_ONLY_FOR[w] === undefined || FILLER_ONLY_FOR[w]!.includes(key));
   // «chain 8453», «chain id 8453».
-  if (kept.length === 1 && /^[0-9]+$/.test(kept[0]!)) return networkOfChainId(kept[0]!);
+  if (kept.length === 1 && /^[0-9]+$/.test(kept[0]!)) {
+    // Fable N3: only filler words around the ID («chain 8453», «chain id 8453»), nothing else.
+    const id = networkOfChainId(kept[0]!);
+    return id !== undefined && /^[a-z0-9 ]+$/.test(name.trim()) && words.every((w) => w === kept[0] || ["chain", "id", "chainid"].includes(w)) ? id : undefined;
+  }
   const forms = [...new Set([compact(name), kept.join("")])].filter((f) => f.length > 0);
   for (const form of forms) {
     const hit = NETWORK_BY_NAME.get(form) ?? (options.near === true ? NETWORK_NEAR_ONLY.get(form) : undefined);
