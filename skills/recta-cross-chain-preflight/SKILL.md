@@ -37,17 +37,20 @@ Without MCP: `POST https://api.recta.build/v1/preflight` with the same fields as
 }
 ```
 
-- Required: `source_network`, `source_asset`, `destination_network`, `amount` (whole tokens: `"1000"` is 1,000 USDC).
+- Required: `source_network`, `destination_network`, `amount` (whole tokens: `"1000"` is 1,000 USDC). Without
+  `source_asset`, Recta reads USDC.
 - Optional: `baseline_provider`, the route you would use (`lifi`, `across`, `stargate_v2`, `cctp_v2_standard`…;
   absent: LI.FI, or Across where LI.FI does not apply); `sender`, your own address, for the most exact figure;
   `recipient`.
-- 3 free checks a day per IP address: make one per transfer you are about to send.
+- 20 free checks a day per IP address: make one per transfer you are about to send.
 
 ## Read the answer
 - **`SAVING_FOUND`**: a cheaper route is proven. If you want it, `execute_via_recta.body_to_sign` is the request to
   sign: put your own `sender` and `recipient`, sign it with your EVM wallet and send it as `how` says (by MCP, the two
   steps in `with_mcp`). The evaluation is free; executing Recta's route pays exactly 5 % of the saving Recta verifies on
-  chain, and you keep the rest.
+  chain, and you keep the rest. Until 2027-01-04 00:00 UTC, `execute_via_recta.free_route` also gives the cheaper
+  route free: POST `body_to_sign`, unsigned and with your own `sender` and `recipient`, to its `url`, and the answer
+  carries the route's transactions for your wallet to sign and send. No fee for that route (it shares the 20 a day).
 - **`NO_SAVING`**, **`NOT_PROVEN`** or **`NO_SAVING_EXPECTED`**: keep your own route. Nothing is owed. You still get
   your route's cost and arrival time.
 
