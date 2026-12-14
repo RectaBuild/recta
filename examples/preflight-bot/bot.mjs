@@ -5,7 +5,7 @@
 import { createPublicClient, createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { arbitrum, base, mainnet, optimism, polygon } from "viem/chains";
-import { createRectaClient, preflight, viemChainReader, viemSigner } from "@recta/client";
+import { createRectaClient, preflight, RectaCheckError, RectaSendUnknownError, viemChainReader, viemSigner } from "@recta/client";
 
 // The transfers your bot plans (whole tokens). Replace with your own schedule or rebalancing rule.
 const PLANNED = JSON.parse(process.env.TRANSFERS ?? '[{"source_network":"base","destination_network":"arbitrum","amount":"1000"}]');
@@ -18,6 +18,7 @@ async function yourBridge(transfer) {
 const key = process.env.PRIVATE_KEY;
 const execute = process.env.RECTA_EXECUTE === "1";
 const account = key ? privateKeyToAccount(key) : undefined;
+// The chains the bot can send from; add any other network Recta serves that your bot uses.
 const chains = [mainnet, base, arbitrum, optimism, polygon];
 const rpc = (chain) => http(process.env[`RPC_${chain.id}`]);
 const recta = account && createRectaClient({
@@ -35,12 +36,50 @@ for (const transfer of PLANNED) {
     await yourBridge(transfer); // no proven saving (or no key): the bot does what it always did
     continue;
   }
+  const request = { ...body, sender: account.address, recipient: transfer.recipient ?? account.address };
+  // Before anything is sent, any refusal falls back to your bridge.
+  let resultId, artifact;
   try {
-    const result = await recta.run({ ...body, sender: account.address }, { dryRun: !execute });
-    console.log(execute ? `[recta] executed: ${JSON.stringify(result.report ?? result, (_, v) => (typeof v === "bigint" ? String(v) : v))}` : "[recta] dry run only: set RECTA_EXECUTE=1 to take the route");
-    if (!execute) await yourBridge(transfer);
+    const decision = await recta.evaluate(request);
+    resultId = decision.result_id;
+    if (decision.decision?.state !== "VERIFIED_POSITIVE" || typeof resultId !== "string") {
+      console.log("[recta] the signed evaluation proved no saving now: using your bridge");
+      await yourBridge(transfer);
+      continue;
+    }
+    const authorized = await recta.authorizeFee(resultId, { request, dryRun: !execute });
+    artifact = authorized.artifact;
+    if (!execute) {
+      // A dry run signs only the evaluation request: no fee permit, no transaction.
+      const funds = authorized.fee.funds;
+      console.log(`[recta] dry run only (no permit signed, no transaction sent)${funds ? `; fee funds on Base: ${JSON.stringify(funds, (_, v) => (typeof v === "bigint" ? String(v) : v))}` : ""}. Set RECTA_EXECUTE=1 to take the route`);
+      await yourBridge(transfer);
+      continue;
+    }
   } catch (e) {
-    console.log(`[recta] not taken (${e?.message ?? e}): using your bridge`); // a refused check never blocks the transfer
+    console.log(`[recta] not taken (${e?.message ?? e}): using your bridge`);
     await yourBridge(transfer);
+    continue;
+  }
+  // From here a transaction may leave the wallet: an error NEVER sends the money again through your bridge.
+  let sent;
+  try {
+    sent = await recta.execute(resultId, artifact, request);
+  } catch (e) {
+    if (e instanceof RectaCheckError && !(e instanceof RectaSendUnknownError)) {
+      console.log(`[recta] refused before sending (${e.message}): using your bridge`);
+      await yourBridge(transfer);
+      continue;
+    }
+    console.error(`[recta] STOP: a transaction may have been sent (${e?.message ?? e}). Look these up on chain before sending anything again: ${JSON.stringify(e?.sentTxHashes ?? [])}`);
+    process.exit(1);
+  }
+  console.log(`[recta] sent: ${sent.originTxHash}`);
+  try {
+    const report = await recta.report(resultId, sent.originTxHash, sent.approvalTxHash);
+    console.log(`[recta] reported to Recta: ${report.stage}`);
+  } catch (e) {
+    console.error(`[recta] the transfer was sent (${sent.originTxHash}) but reporting it to Recta failed (${e?.message ?? e}); report it later, never send it again`);
+    process.exit(1);
   }
 }
