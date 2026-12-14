@@ -79,7 +79,7 @@ for (const transfer of PLANNED) {
     const report = await recta.report(resultId, sent.originTxHash, sent.approvalTxHash);
     console.log(`[recta] reported to Recta: ${report.stage}`);
   } catch (e) {
-    console.error(`[recta] the transfer was sent (${sent.originTxHash}) but reporting it to Recta failed (${e?.message ?? e}); report it later, never send it again`);
+    console.error(`[recta] the transfer was sent (${sent.originTxHash}, evaluation ${resultId}) but reporting it to Recta failed (${e?.message ?? e}); report it later, never send it again`);
     process.exit(1);
   }
 }
