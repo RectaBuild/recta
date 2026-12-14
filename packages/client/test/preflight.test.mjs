@@ -183,3 +183,12 @@ test("withPreflight without onPreflight: the first failed or refused preflight i
     console.warn = original;
   }
 });
+
+test("the saving is read from via_recta.saving_usdc, as production answers it (0.1.16)", async () => {
+  const { savingOf, preflightSummary, RectaSavingFoundError } = await import("../dist/index.js");
+  const live = { http_status: 200, outcome: "SAVING_FOUND", via_recta: { route: "withheld", saving_usdc: "2.39357" }, execute_via_recta: { body_to_sign: {} } };
+  assert.equal(savingOf(live), "2.39357");
+  assert.equal(preflightSummary(live).saving_usdc, "2.39357");
+  assert.match(new RectaSavingFoundError(live).message, /saving 2\.39357 USDC/);
+  assert.equal(savingOf({ http_status: 200, saving_usdc: "1.5" }), "1.5");
+});

@@ -40,7 +40,7 @@ export interface PreflightAnswer {
   readonly http_status: number;
   /** SAVING_FOUND, NO_SAVING, NOT_PROVEN or NO_SAVING_EXPECTED. */
   readonly outcome?: string;
-  /** The proven saving (a lower bound), in USDC, when outcome is SAVING_FOUND. */
+  /** Older answers only: the saving now comes in `via_recta.saving_usdc` (read it with `savingOf`). */
   readonly saving_usdc?: string;
   readonly your_route?: PreflightRouteEstimate;
   readonly via_recta?: PreflightRouteEstimate | null;
@@ -255,12 +255,18 @@ export function lifiTransfer(request: {
   });
 }
 
+/** The proven saving (a lower bound), in USDC, when outcome is SAVING_FOUND: `via_recta.saving_usdc`, or the older top-level field. */
+export function savingOf(answer: PreflightAnswer): string | undefined {
+  const nested = answer.via_recta?.["saving_usdc"];
+  return typeof nested === "string" ? nested : answer.saving_usdc;
+}
+
 // --- The wrapper ---
 
 /** Thrown by a wrapped call with `stopOnSaving` when Recta proves a cheaper route: the bridge was not called. */
 export class RectaSavingFoundError extends Error {
   constructor(readonly answer: PreflightAnswer) {
-    super(`Recta Preflight proved a cheaper route (saving ${answer.saving_usdc ?? "?"} USDC); the bridge was not called. Sign answer.execute_via_recta.body_to_sign to get it, or call again with the preflight off.`);
+    super(`Recta Preflight proved a cheaper route (saving ${savingOf(answer) ?? "?"} USDC); the bridge was not called. Sign answer.execute_via_recta.body_to_sign to get it, or call again with the preflight off.`);
     this.name = "RectaSavingFoundError";
   }
 }
@@ -320,7 +326,7 @@ export function withPreflight<A extends unknown[], R>(bridge: (...args: A) => Pr
 export function preflightSummary(answer: PreflightAnswer): Record<string, unknown> {
   return {
     outcome: answer.outcome ?? `HTTP ${answer.http_status}`,
-    ...(answer.saving_usdc === undefined ? {} : { saving_usdc: answer.saving_usdc }),
+    ...(savingOf(answer) === undefined ? {} : { saving_usdc: savingOf(answer) }),
     ...(answer.your_route === undefined ? {} : { your_route: answer.your_route }),
     ...(answer.via_recta === undefined || answer.via_recta === null ? {} : { via_recta: answer.via_recta }),
     ...(answer.outcome === "SAVING_FOUND" && answer.execute_via_recta !== undefined ? { execute_via_recta: answer.execute_via_recta } : {}),
