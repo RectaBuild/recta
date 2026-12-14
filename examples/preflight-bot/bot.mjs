@@ -30,7 +30,7 @@ const recta = account && createRectaClient({
 
 for (const transfer of PLANNED) {
   const answer = await preflight({ ...transfer, ...(account ? { sender: account.address } : {}) }).catch((e) => ({ outcome: "PREFLIGHT_FAILED", message: String(e) }));
-  console.log(`[preflight] ${transfer.amount} ${transfer.source_network} → ${transfer.destination_network}: ${answer.outcome ?? answer.http_status}${answer.saving_usdc ? `, saving ${answer.saving_usdc} USDC` : ""}`);
+  console.log(`[preflight] ${transfer.amount} ${transfer.source_network} → ${transfer.destination_network}: ${answer.outcome ?? answer.http_status}${answer.via_recta?.saving_usdc ? `, saving ${answer.via_recta.saving_usdc} USDC` : ""}`);
   const body = answer.execute_via_recta?.body_to_sign;
   if (answer.outcome !== "SAVING_FOUND" || !body || !recta) {
     await yourBridge(transfer); // no proven saving (or no key): the bot does what it always did
