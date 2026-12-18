@@ -10,8 +10,9 @@ the bridge (LI.FI, Across, Stargate, CCTP, deBridge, Relay…). It costs nothing
 answers in a few seconds:
 
 - what your route will cost in all (USDC, as a range) and when it arrives;
-- whether Recta proves a cheaper route for that exact transfer, the saving (a proven lower bound) and Recta's fee
-  (exactly 5 % of the saving; nothing when there is no saving).
+- whether Recta proves a cheaper route for that exact transfer, the saving (a proven lower bound, or against
+  LI.FI's quote where `your_route.checked_on_chain` is false) and Recta's fee (exactly 5 % of the saving; nothing when
+  there is no saving).
 
 Example measured on 2026-11-19: Base → Arbitrum, 1,000 USDC, against LI.FI: Recta proved a route 2.39 USDC cheaper.
 Savings change with the market; the check tells you today's figure.
