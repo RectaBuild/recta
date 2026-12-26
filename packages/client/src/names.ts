@@ -16,16 +16,16 @@
  * preflight's `body_to_sign`, the template) already carry them.
  */
 
-/** Every network key Recta serves (as of BIT-OPS-207, 2026-12-05), sorted. Kept equal to api.recta.build's lists. */
-export const RECTA_NETWORK_KEYS: readonly string[] = Object.freeze(["arbitrum", "arc", "avalanche", "base", "bitcoin_l1", "bnb_chain", "ethereum", "hyperevm", "ink", "linea", "monad", "optimism", "polygon", "robinhood_chain", "solana_mainnet", "tron_mainnet", "unichain"]);
+/** Every network key Recta serves (as of BIT-ARCH-142, 2026-12-26), sorted. Kept equal to api.recta.build's lists. */
+export const RECTA_NETWORK_KEYS: readonly string[] = Object.freeze(["arbitrum", "arc", "avalanche", "base", "bitcoin_l1", "bnb_chain", "ethereum", "hyperevm", "ink", "linea", "monad", "optimism", "plasma", "polygon", "robinhood_chain", "solana_mainnet", "tempo", "tron_mainnet", "unichain"]);
 /** A network key, for editors that offer it as a choice; any other name is still read (`networkKeyOf`). */
-export type RectaNetwork = "arbitrum" | "arc" | "avalanche" | "base" | "bitcoin_l1" | "bnb_chain" | "ethereum" | "hyperevm" | "ink" | "linea" | "monad" | "optimism" | "polygon" | "robinhood_chain" | "solana_mainnet" | "tron_mainnet" | "unichain";
+export type RectaNetwork = "arbitrum" | "arc" | "avalanche" | "base" | "bitcoin_l1" | "bnb_chain" | "ethereum" | "hyperevm" | "ink" | "linea" | "monad" | "optimism" | "plasma" | "polygon" | "robinhood_chain" | "solana_mainnet" | "tempo" | "tron_mainnet" | "unichain";
 /** An asset key. */
-export type RectaAsset = "BTC" | "ETH" | "USDC" | "USDC_BINANCE_PEG" | "USDG" | "USDT" | "USDT_BINANCE_PEG" | "USDT_OP_BRIDGED";
+export type RectaAsset = "BTC" | "ETH" | "PATHUSD" | "USDC" | "USDC_BINANCE_PEG" | "USDC_STARGATE" | "USDG" | "USDT" | "USDT_BINANCE_PEG" | "USDT_OP_BRIDGED";
 /** A route key. */
 export type RectaProvider = "across" | "cctp_v2_fast" | "cctp_v2_standard" | "chainflip" | "debridge_dln" | "lifi" | "relay" | "stargate_v2" | "thorchain" | "usdg_oft" | "usdt0";
 /** Every asset key Recta serves, sorted. */
-export const RECTA_ASSET_KEYS: readonly string[] = Object.freeze(["BTC", "ETH", "USDC", "USDC_BINANCE_PEG", "USDG", "USDT", "USDT_BINANCE_PEG", "USDT_OP_BRIDGED"]);
+export const RECTA_ASSET_KEYS: readonly string[] = Object.freeze(["BTC", "ETH", "PATHUSD", "USDC", "USDC_BINANCE_PEG", "USDC_STARGATE", "USDG", "USDT", "USDT_BINANCE_PEG", "USDT_OP_BRIDGED"]);
 
 /** Lowercase letters and digits only: «Ethereum Mainnet», «ethereum-mainnet» and «ETHEREUM_MAINNET» are one name. */
 const compact = (s: string): string => plain(s).replace(/[^a-z0-9]/g, "");
@@ -48,7 +48,7 @@ export interface ReadOptions { readonly near?: boolean }
 /** EVM chain IDs of the served networks. */
 const EVM_CHAIN_IDS: Readonly<Record<string, number>> = Object.freeze({
   ethereum: 1, optimism: 10, bnb_chain: 56, unichain: 130, polygon: 137, monad: 143, hyperevm: 999, robinhood_chain: 4663,
-  arc: 5042, base: 8453, arbitrum: 42161, avalanche: 43114, ink: 57073, linea: 59144,
+  arc: 5042, plasma: 9745, tempo: 4217, base: 8453, arbitrum: 42161, avalanche: 43114, ink: 57073, linea: 59144,
 });
 /** Tron's chain ID (0x2b6653dc), as wallets and CAIP-2 (`tron:0x2b6653dc`) give it. */
 const TRON_CHAIN_ID = 728126428;
@@ -76,6 +76,8 @@ const NETWORK_ALIASES: Readonly<Record<string, readonly string[]>> = Object.free
   monad: ["monadmainnet"],
   arc: ["arcmainnet"],
   robinhood_chain: ["robinhood", "robinhoodchain"],
+  plasma: ["plasmamainnet", "xpl"],
+  tempo: ["tempomainnet"],
   solana_mainnet: ["solana", "sol", "solanamainnetbeta", "mainnetbeta"],
   tron_mainnet: ["tron", "trx", "trc20"],
   bitcoin_l1: ["bitcoin", "btc", "bitcoinmainnet"],
@@ -106,7 +108,7 @@ const CHAIN_ID_TO_NETWORK: ReadonlyMap<bigint, string> = new Map([
  */
 const OTHER_CHAIN_WORDS = /(test|devnet|sepolia|goerli|holesky|hoodi|amoy|mumbai|fuji|chapel|shasta|nile|signet|regtest|nova|zk|cardona|bartio|opbnb|bob|blast|mint|sei|okx|linera|litecoin|bitcoinsv|bsv|cash|classic|gold|ethw|ethpow|xchain|pchain|subnet|sidechain|beacon|bridged|wrapped|staging|local|fork|old|legacy|v1)/;
 /** Filler words, read only whole («Ethereum Mainnet», «Linea network», «the BNB chain»). */
-const FILLER_WORDS: ReadonlySet<string> = new Set(["mainnet", "network", "blockchain", "chain", "main", "net", "the", "l1", "evm", "one", "l2", "layer2", "rollup", "id", "chainid"]);
+const FILLER_WORDS: ReadonlySet<string> = new Set(["mainnet", "network", "blockchain", "chain", "main", "net", "the", "l1", "evm", "one", "l2", "layer2", "rollup"]);
 /** Fable re-audit A3/A4: filler words that name a kind of chain fit only those chains («Hyperliquid L1» is HyperCore,
  *  «Avalanche L1» a subnet, «Ethereum L2» none). */
 const FILLER_ONLY_FOR: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -123,7 +125,7 @@ const ETH_GAS_NETWORKS: ReadonlySet<string> = new Set(["ethereum", ...L2_NETWORK
  *  («Hyperliquid» alone can be HyperCore). */
 const NETWORK_NEAR_ONLY: ReadonlyMap<string, string> = new Map([["hyperliquid", "hyperevm"]]);
 /** Another chain one slip from a served name: never read from a slip. */
-const OTHER_CHAIN_SLIPS: ReadonlySet<string> = new Set(["litcoin", "lightcoin", "inichain", "gonad", "nomad", "linear", "alinea", "arbitrumnova", "bitcoins"]);
+const OTHER_CHAIN_SLIPS: ReadonlySet<string> = new Set(["ethereal", "eternum", "bytecoin", "litcoin", "lightcoin", "inichain", "gonad", "nomad", "linear", "alinea", "arbitrumnova", "bitcoins"]);
 
 /** The network a written chain ID names: decimal, 0x hex or eip155:<id> only (never «1.0» or «Base (84532)»). */
 function networkOfChainId(text: string): string | undefined {
@@ -165,10 +167,11 @@ export function networkKeyOf(raw: unknown, options: ReadOptions = {}): string | 
   const kept = words.filter((w) => !FILLER_WORDS.has(w));
   const fits = (key: string): boolean => words.every((w) => FILLER_ONLY_FOR[w] === undefined || FILLER_ONLY_FOR[w]!.includes(key));
   // «chain 8453», «chain id 8453».
-  if (kept.length === 1 && /^[0-9]+$/.test(kept[0]!)) {
+  const idKept = kept.filter((w) => w !== "id" && w !== "chainid");
+  if (idKept.length === 1 && /^[0-9]+$/.test(idKept[0]!)) {
     // Fable N3: only filler words around the ID («chain 8453», «chain id 8453»), nothing else.
-    const id = networkOfChainId(kept[0]!);
-    return id !== undefined && /^[a-z0-9 ]+$/.test(name.trim()) && words.every((w) => w === kept[0] || ["chain", "id", "chainid"].includes(w)) ? id : undefined;
+    const id = networkOfChainId(idKept[0]!);
+    return id !== undefined && /^[a-z0-9 ]+$/.test(name.trim()) && words.every((w) => w === idKept[0] || ["chain", "id", "chainid"].includes(w)) ? id : undefined;
   }
   const forms = [...new Set([compact(name), kept.join("")])].filter((f) => f.length > 0);
   for (const form of forms) {
@@ -179,8 +182,8 @@ export function networkKeyOf(raw: unknown, options: ReadOptions = {}): string | 
   // A slip in a long filler word too («mainet», «netwrok»).
   const form = kept.filter((w) => !(w.length >= 6 && ["mainnet", "network", "blockchain"].some((f) => distance(w, f) <= 1))).join("");
   if (form.length < 5 || /[0-9]/.test(form) || OTHER_CHAIN_SLIPS.has(form)) return undefined;
-  const near = nearestOf(form, NETWORK_NEAR);
-  return near !== undefined && near.unique && near.d <= (form.length >= 10 ? 2 : 1) && plausibleSlip(form, near.name) && fits(near.key) ? near.key : undefined;
+  const key = slipOf(form, NETWORK_NEAR);
+  return key !== undefined && fits(key) ? key : undefined;
 }
 
 /** Names for each asset (compacted) beyond the key itself. Only exact names: tickers are never read from a slip. */
@@ -213,7 +216,43 @@ const PLAIN_ON_NETWORK: Readonly<Record<string, Readonly<Record<string, string>>
  * Binance-Peg key. USDT on Optimism is never guessed (USDT0 there is not the served USDT_OP_BRIDGED). With `near`, one
  * slip in a long name («tehter») that is not another token's own name.
  */
+/**
+ * BIT-OPS-230 (clean-agent test, 25-dic): an agent used to LI.FI-style tools names the token by its contract address
+ * (`fromToken: "0xdAC1…"`). The address of a token Recta serves, on the network the request names, is read as its key.
+ */
+const ASSET_BY_ADDRESS: ReadonlyMap<string, string> = new Map([
+  ["ethereum:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", "USDC"],
+  ["linea:0x176211869ca2b568f2a7d4ee941e073a821ee1ff", "USDC"],
+  ["base:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", "USDC"],
+  ["arbitrum:0xaf88d065e77c8cc2239327c5edb3a432268e5831", "USDC"],
+  ["optimism:0x0b2c639c533813f4aa9d7837caf62653d097ff85", "USDC"],
+  ["unichain:0x078d782b760474a361dda0af3839290b0ef57ad6", "USDC"],
+  ["ink:0x2d270e6886d130d724215a266106e6832161eaed", "USDC"],
+  ["polygon:0x3c499c542cef5e3811e1192ce70d8cc03d5c3359", "USDC"],
+  ["avalanche:0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e", "USDC"],
+  ["hyperevm:0xb88339cb7199b77e23db6e890353e22632ba630f", "USDC"],
+  ["monad:0x754704bc059f8c67012fed69bc8a327a5aafb603", "USDC"],
+  ["arc:0x3600000000000000000000000000000000000000", "USDC"],
+  ["ethereum:0xdac17f958d2ee523a2206206994597c13d831ec7", "USDT"],
+  ["arbitrum:0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9", "USDT"],
+  ["optimism:0x01bff41798a0bcf287b996046ca68b395dbc1071", "USDT"],
+  ["polygon:0xc2132d05d31c914a87c6611c10748aeb04b58e8f", "USDT"],
+  ["unichain:0x9151434b16b9763660705744891fa906f660ecc5", "USDT"],
+  ["ink:0x0200c29006150606b650577bbe7b6248f58470c1", "USDT"],
+  ["plasma:0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb", "USDT"],
+  ["bnb_chain:0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d", "USDC_BINANCE_PEG"],
+  ["ethereum:0xe343167631d89b6ffc58b88d6b7fb0228795491d", "USDG"],
+  ["robinhood_chain:0x5fc5360d0400a0fd4f2af552add042d716f1d168", "USDG"],
+  ["optimism:0x94b008aa00579c1307b0ef2c499ad98a8ce58e58", "USDT_OP_BRIDGED"],
+  ["bnb_chain:0x55d398326f99059ff775485246999027b3197955", "USDT_BINANCE_PEG"],
+  ["tempo:0x20c000000000000000000000b9537d11c60e8b50", "USDC_STARGATE"],
+  ["tempo:0x20c0000000000000000000000000000000000000", "PATHUSD"],
+]);
+
 export function assetKeyOf(raw: unknown, network?: string, options: ReadOptions = {}): string | undefined {
+  if (typeof raw === "string" && /^0x[0-9a-fA-F]{40}$/.test(raw.trim())) {
+    return network === undefined ? undefined : ASSET_BY_ADDRESS.get(`${network}:${raw.trim().toLowerCase()}`);
+  }
   if (typeof raw !== "string" || raw.length === 0 || raw.length > MAX_NAME || !readable(raw.replace(/₮/g, "t"))) return undefined;
   // «USD₮0», as Tether's own contracts name USDT0.
   const name = compact(raw.trim().replace(/₮/g, "t"));
@@ -221,9 +260,10 @@ export function assetKeyOf(raw: unknown, network?: string, options: ReadOptions 
   if (onNetwork !== undefined) return onNetwork;
   const key = ASSET_BY_NAME.get(name);
   if (key !== undefined) return pegOn(key, network);
-  if (options.near !== true || name.length < 6 || /[0-9]/.test(name) || OTHER_TOKEN_WORDS.test(name)) return undefined;
-  const near = nearestOf(name, ASSET_NEAR);
-  if (near === undefined || !near.unique || near.d > 1 || !plausibleSlip(name, near.name)) return undefined;
+  if (options.near !== true || name.length < 5 || /[0-9]/.test(name) || OTHER_TOKEN_WORDS.test(name)) return undefined;
+  const nearKey = slipOf(name, ASSET_NEAR);
+  if (nearKey === undefined) return undefined;
+  const near = { key: nearKey };
   // Fable re-audit A1: a name holding another ticker («usdt coin», «usde coin», «tether usds») is that token.
   const ticker = /usd[a-z]/.exec(name.replace(/usdollar/g, ""))?.[0];
   if (ticker !== undefined && ticker !== ({ USDC: "usdc", USDT: "usdt" } as Readonly<Record<string, string>>)[near.key]) return undefined;
@@ -268,8 +308,40 @@ function nearestOf(name: string, names: ReadonlyMap<string, string>): { readonly
  */
 function plausibleSlip(written: string, target: string): boolean {
   if (written[0] !== target[0]) return false;
-  if (written.length === target.length + 1 && written.startsWith(target)) return written.at(-1) === target.at(-1);
+  // Fable #456 E2: the whole name plus more letters is another name («Bitcoin LN», «EthereumMax»), unless the last letter
+  // is only repeated («bitcoinn»).
+  if (written.length > target.length && written.startsWith(target)) return [...written.slice(target.length)].every((c) => c === target.at(-1));
   return true;
+}
+
+/** How a name sounds: «th» is «t», «ph» is «f», «y» is «i», «k» and «q» are «c», doubled letters are one («eterum» and
+ *  «ethereum», «polygon» and «poligon», «arbitrrum» and «arbitrum»). */
+const sound = (s: string): string => s.replace(/ph/g, "f").replace(/h/g, "").replace(/y/g, "i").replace(/[kq]/g, "c").replace(/(.)\1+/g, "$1");
+
+/**
+ * Miguel, 2026-12-05 («si alguien escribe eterum»): the key a slip means. Read when the name is one slip from a long name
+ * (two in a name of 8 letters or more), or one slip from how it sounds («eterum», «arbitrom», «poligon»); the first letter
+ * must match, the nearest name must be the only one that near and every other key must be clearly farther (two slips
+ * more), so no slip can mean two networks.
+ */
+function slipOf(written: string, names: ReadonlyMap<string, string>): string | undefined {
+  // Fable #456: the first letter and the «name plus letters» rule are checked on what was written AND on the sound form
+  // («HUSD coin» is not USD Coin); two slips only when both names have 8 letters or more (10 by sound).
+  const pick = (w: string, entries: ReadonlyArray<{ readonly n: string; readonly raw: string; readonly k: string }>, twoFrom: number): string | undefined => {
+    let best: { key: string; name: string; raw: string; d: number } | undefined;
+    let other = 99;
+    const scored = entries.map((e) => ({ ...e, d: distance(w, e.n) })).sort((a, b) => a.d - b.d);
+    for (const x of scored) {
+      if (best === undefined) best = { key: x.k, name: x.n, raw: x.raw, d: x.d };
+      else if (x.k !== best.key) { other = x.d; break; }
+    }
+    if (best === undefined) return undefined;
+    const limit = Math.min(w.length, best.name.length) >= twoFrom ? 2 : 1;
+    if (best.d > limit || !plausibleSlip(w, best.name) || !plausibleSlip(written, best.raw)) return undefined;
+    return other - best.d >= (best.d >= 2 ? 3 : 2) ? best.key : undefined;
+  };
+  const entries = [...names].map(([n, k]) => ({ n, raw: n, k }));
+  return pick(written, entries, 8) ?? pick(sound(written), entries.map((e) => ({ ...e, n: sound(e.n) })), 10);
 }
 
 /** The network key to suggest for an unreadable name (never one that names another chain). */
@@ -289,7 +361,7 @@ export const RECTA_PROVIDER_KEYS: readonly string[] = Object.freeze(["across", "
 const PROVIDER_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   lifi: ["lifiprotocol", "lifiapi", "jumper", "jumperexchange"],
   across: ["acrossprotocol", "acrossbridge"],
-  stargate_v2: ["stargatev2", "stargatefinancev2"],
+  stargate_v2: ["stargatev2", "stargate2", "stargatefinancev2"],
   cctp_v2_standard: ["cctpstandard", "cctpv2standardtransfer", "cctpstandardtransfer"],
   cctp_v2_fast: ["cctpfast", "cctpv2fasttransfer", "cctpfasttransfer"],
   relay: ["relaylink", "relayprotocol"],
@@ -300,9 +372,9 @@ const PROVIDER_ALIASES: Readonly<Record<string, readonly string[]>> = Object.fre
   chainflip: [],
 });
 /** Long route names a slip is measured against. */
-const PROVIDER_NEAR: ReadonlyMap<string, string> = new Map([["chainflip", "chainflip"], ["thorchain", "thorchain"], ["debridge", "debridge_dln"], ["stargatev2", "stargate_v2"], ["acrossprotocol", "across"]]);
+const PROVIDER_NEAR: ReadonlyMap<string, string> = new Map([["chainflip", "chainflip"], ["thorchain", "thorchain"], ["debridge", "debridge_dln"], ["stargate", "stargate_v2"], ["stargatev2", "stargate_v2"], ["acrossprotocol", "across"]]);
 /** Other bridges, never read as one of Recta's routes («Starkgate», «Stargate v1», «op bridge»). */
-const OTHER_ROUTE_WORDS = /(starkgate|v1|opbridge|zkbridge|hop|synapse|orbiter|cbridge|wormhole|allbridge|meson|rhino|squid|socket|bungee|mayan|symbiosis|connext|everclear|native|canonical|official)/;
+const OTHER_ROUTE_WORDS = /(stargaze|defi|accessprotocol|starkgate|v1|opbridge|zkbridge|hop|synapse|orbiter|cbridge|wormhole|allbridge|meson|rhino|squid|socket|bungee|mayan|symbiosis|connext|everclear|native|canonical|official)/;
 /** Other names one slip from a route's (Tor, a clip): never read from a slip. */
 const OTHER_ROUTE_SLIPS: ReadonlySet<string> = new Set(["torchain", "chainclip", "chainslip", "ebridge", "rebridge"]);
 const PROVIDER_BY_NAME: ReadonlyMap<string, string> = (() => {
@@ -324,10 +396,11 @@ export function providerKeyOf(raw: unknown, options: ReadOptions = {}): string |
   if (OTHER_ROUTE_WORDS.test(name) || OTHER_ROUTE_SLIPS.has(name)) return undefined;
   const hit = PROVIDER_BY_NAME.get(name);
   if (hit !== undefined || options.near !== true || name.length < 7) return hit;
-  const near = nearestOf(name, PROVIDER_NEAR);
-  if (near === undefined || !near.unique || near.d > 1 || !plausibleSlip(name, near.name)) return undefined;
-  const target = near.name;
-  return target.replace(/[^0-9]/g, "") === name.replace(/[^0-9]/g, "") ? near.key : undefined;
+  const nearKey = slipOf(name, PROVIDER_NEAR);
+  if (nearKey === undefined) return undefined;
+  // Fable #456 E5: the digits must be those of one of the key's names («Stargate 2» as «stargatev2»).
+  const digits = name.replace(/[^0-9]/g, "");
+  return [...PROVIDER_NEAR].some(([n, k]) => k === nearKey && n.replace(/[^0-9]/g, "") === digits) ? nearKey : undefined;
 }
 
 /**
@@ -342,23 +415,73 @@ export function amountTextOf(raw: unknown, sourceAsset?: string, options: ReadOp
   const trimmed = raw.trim();
   if (CANONICAL_AMOUNT.test(trimmed)) return trimmed;
   if (options.near !== true) return undefined;
-  let t = trimmed.replace(/^\$\s*/, "");
+  let t = trimmed.replace(/^(\$|usd\s*\$?|us\$)\s*/i, "");
   const usdSign = t !== trimmed;
-  const unit = /^(.*?[0-9.,])\s*([A-Za-z₮][A-Za-z0-9_.₮]*)$/.exec(t);
-  if (unit !== null) {
+  const stable = sourceAsset !== undefined && /^(USDC|USDT|USDG)/.test(sourceAsset);
+  // «1000 USDC», «1k usdc», «1.5 million dollars»: the unit must be the source asset (or USD for a stablecoin).
+  // «1e3», «2.5E6» (an exponent, not a unit).
+  const exponent = /^([0-9]+(?:\.[0-9]+)?)e\+?([0-9]{1,2})$/i.exec(t);
+  if (exponent !== null) {
+    const out = shiftDecimal(exponent[1]!, Number(exponent[2]));
+    return CANONICAL_AMOUNT.test(out) && !/^0+(\.0*)?$/.test(out) ? out : undefined;
+  }
+  const unit = /^(.*?[0-9.,a-z])\s+([A-Za-z₮][A-Za-z0-9_.₮]*)$/i.exec(t) ?? /^(.*?[0-9.,])([A-Za-z₮][A-Za-z0-9_.₮]*)$/i.exec(t);
+  if (unit !== null && !Object.hasOwn(MULTIPLIERS, unit[2]!.toLowerCase())) {
     const unitKey = assetKeyOf(unit[2]);
-    const stable = sourceAsset !== undefined && /^(USDC|USDT|USDG)/.test(sourceAsset);
     const sameAsset = unitKey !== undefined && sourceAsset !== undefined && (unitKey === sourceAsset || sourceAsset.startsWith(`${unitKey}_`));
-    if (!(sameAsset || (stable && /^(usd|dollars?)$/i.test(unit[2]!)))) return undefined;
+    if (!(sameAsset || (stable && /^(usd|dollars?|bucks)$/i.test(unit[2]!)))) return undefined;
     t = unit[1]!.trim();
   }
-  if (usdSign && sourceAsset !== undefined && !/^(USDC|USDT|USDG)/.test(sourceAsset)) return undefined;
-  t = t.replace(/(?<=[0-9])[ _  ](?=[0-9]{3}(?![0-9]))/g, "");
+  if (usdSign && sourceAsset !== undefined && !stable) return undefined;
+  // BIT-OPS-208: «1k», «2.5K», «1m», «1.5 million», «10 thousand».
+  const scaled = /^(.*?[0-9.,])\s*([A-Za-z]+)$/.exec(t);
+  let multiplier = 0;
+  if (scaled !== null) {
+    if (!Object.hasOwn(MULTIPLIERS, scaled[2]!.toLowerCase())) return undefined;
+    multiplier = MULTIPLIERS[scaled[2]!.toLowerCase()]!;
+    t = scaled[1]!.trim();
+  }
+  t = t.replace(/(?<=[0-9])[ _  '](?=[0-9]{3}(?![0-9]))/g, "");
   if (/^[1-9][0-9]{0,2}(,[0-9]{3}){2,}(\.[0-9]+)?$/.test(t) || /^[1-9][0-9]{0,2}(,[0-9]{3})+\.[0-9]+$/.test(t)) t = t.replace(/,/g, "");
   else if (/^[1-9][0-9]{0,2}(\.[0-9]{3}){2,}(,[0-9]+)?$/.test(t) || /^[1-9][0-9]{0,2}(\.[0-9]{3})+,[0-9]+$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  // BIT-OPS-208: «1,000» / «25,000» for a stablecoin is thousands (nobody writes a dollar amount with three decimals);
+  // for ETH or BTC it stays ambiguous (1,234 ETH or 1.234 ETH) and is refused with both readings.
+  else if (stable && /^[1-9][0-9]{0,2},[0-9]{3}$/.test(t)) t = t.replace(",", "");
   else if (/^[0-9]+,([0-9]{1,2}|[0-9]{4,})$/.test(t)) t = t.replace(",", ".");
   if (/^\.[0-9]+$/.test(t)) t = `0${t}`;
-  return CANONICAL_AMOUNT.test(t) && !/^0+(\.0*)?$/.test(t) ? t : undefined;
+  // «1000.» (a trailing point).
+  if (/^[0-9]+\.$/.test(t)) t = t.slice(0, -1);
+  if (!CANONICAL_AMOUNT.test(t)) return undefined;
+  const out = multiplier === 0 ? t : shiftDecimal(t, multiplier);
+  return CANONICAL_AMOUNT.test(out) && !/^0+(\.0*)?$/.test(out) ? out : undefined;
+}
+
+/** «k», «thousand», «m», «mm», «million» as powers of ten. */
+const MULTIPLIERS: Readonly<Record<string, number>> = Object.freeze({ k: 3, thousand: 3, thousands: 3, m: 6, mm: 6, mn: 6, mio: 6, million: 6, millions: 6 });
+
+/** A canonical decimal times 10^places, as a canonical decimal («1.5», 3 → «1500»). */
+function shiftDecimal(text: string, places: number): string {
+  const [int, frac = ""] = text.split(".") as [string, string?];
+  const digits = `${int}${frac}`;
+  const point = int.length + places;
+  const whole = (digits.length >= point ? digits.slice(0, point) : digits.padEnd(point, "0")).replace(/^0+(?=[0-9])/, "");
+  const rest = digits.length > point ? digits.slice(point).replace(/0+$/, "") : "";
+  return rest === "" ? whole : `${whole}.${rest}`;
+}
+
+/**
+ * BIT-OPS-208: why an amount was not read, and the readings it could have, for the refusal (public text). Undefined
+ * when the amount reads.
+ */
+export function amountHelpOf(raw: unknown, sourceAsset?: string): { readonly amount_note: string; readonly amount_could_mean?: readonly string[] } | undefined {
+  if (raw === undefined || amountTextOf(raw, sourceAsset, { near: true }) !== undefined) return undefined;
+  const text = typeof raw === "string" ? raw.trim() : String(raw);
+  const comma = /^[1-9][0-9]{0,2},[0-9]{3}$/.exec(text);
+  if (comma !== null) return { amount_note: `"${text}" could be ${text.replace(",", "")} or ${text.replace(",", ".")} ${sourceAsset ?? "tokens"}. Write it without the comma ("${text.replace(",", "")}") or with a dot for decimals ("${text.replace(",", ".")}").`, amount_could_mean: [text.replace(",", ""), text.replace(",", ".")] };
+  if (typeof raw === "number" && raw <= 0) return { amount_note: "The amount must be more than zero." };
+  if (/^-/.test(text)) return { amount_note: "The amount must be positive: drop the minus sign." };
+  if (/^0+([.,]0*)?$/.test(text)) return { amount_note: "The amount must be more than zero." };
+  return { amount_note: `Recta could not read "${text.slice(0, 64)}" as an amount. Write how many whole tokens you move, as text: "1000", "1000.50", "1,000,000", "1k" or "1000 ${sourceAsset ?? "USDC"}". Not base units (1000 USDC is "1000", not "1000000000").` };
 }
 
 /** The four corridor fields. */
@@ -389,7 +512,7 @@ export function unknownNameHelpOf(field: string, raw: unknown, values: Readonly<
 }
 
 /** Public text (BIT-OPS-207): the guides' line on names. */
-export const NAMES_LINE = "Names: in the free checks (preflight, trial, fit check, saving odds, template), write networks, assets and routes as you know them, in any case or spelling (\"Ethereum Mainnet\", \"BSC\", \"Arbitrum One\", a chain ID such as 8453, a CAIP-2 id such as \"eip155:8453\", \"Tether\", \"LI.FI\", a slip in a longer name such as \"Etherium\"), and amounts as \"1,000,000\" or \"1000 USDC\". Recta reads them as its own keys (the service descriptor and the MCP tools list them) and says what it read in `normalized` or `names_read`; a name it cannot read is answered with the valid ones and the closest. Anything that gets a route or is signed reads only exact names (any case, listed names, chain IDs): use the keys the free checks gave you.";
+export const NAMES_LINE = "Writing a request: in the free checks (preflight, trial, fit check, saving odds, template), write things as you know them. Field names: Recta's own (`source_network`, `amount`...) or common ones (`from` / `to`, `fromChain` / `toChain`, `token`, `fromToken` / `toToken`, `value`, `bridge`), in any case. Networks, assets and routes: any case or spelling (\"Ethereum Mainnet\", \"BSC\", \"Arbitrum One\", a chain ID such as 8453, a CAIP-2 id such as \"eip155:8453\", \"Tether\", \"LI.FI\", a slip in a longer name such as \"Etherium\"). Amounts in whole tokens, not base units: \"1000\", \"1,000,000\", \"1k\", \"2.5 million\" or \"1000 USDC\". In the preflight, leave out `destination_asset` to receive the same token, and with no token at all it reads USDC (USDT from Tron). In the preflight and trial, fields Recta does not use are set aside and listed in `ignored_fields`. The preflight also answers a GET with the same fields as query parameters. Recta reads all this as its own keys (the service descriptor and the MCP tools list them) and says what it read in `normalized` or `names_read`, and what it filled in `assumed`; a name it cannot read is answered with the valid ones and the closest. Anything that gets a route or is signed reads only exact names (any case, listed names, chain IDs) and Recta's own field names (the MCP signing tools, the free route and the x402 route also read the other field names, except `value`, `size` and `sum`): use the body the free checks gave you.";
 
 /** Public text (BIT-OPS-207): how names are read. */
 export const NAMES_NOTE = "Networks and assets are read by name in any case or spelling Recta recognises (e.g. \"Ethereum Mainnet\", \"ETH\", \"BSC\", \"Arbitrum One\", chain ID 8453, \"eip155:8453\"; \"usdt\" or \"Tether\"). The keys above are the canonical ones; the fit check lists which pairs are covered.";
@@ -415,8 +538,51 @@ export function readQueryName(field: string, raw: string | null, values: Readonl
   return { value: field.endsWith("_asset") ? raw.toUpperCase() : raw.toLowerCase() };
 }
 
-/** Public text (BIT-OPS-207): a free helper's refusal of a name it could not read. */
-export function unknownQueryNameMessage(field: string, params: readonly string[]): string {
+/** BIT-OPS-208: public text for a destination asset the agent left out. */
+export const SAME_TOKEN_FROM = "(not given: the same token as source_asset)";
+
+/**
+ * BIT-OPS-208: a free helper's query with its parameters under Recta's names («from», «toChain», «token», camelCase),
+ * and `destination_asset` left out read as the same token as `source_asset`. Each change is listed.
+ */
+/** BIT-OPS-230: the `from` of a token read because none was named. */
+export const NO_TOKEN_FROM = "(no token named)";
+
+export function friendlyQueryOf(query: URLSearchParams): { readonly query: URLSearchParams; readonly read: readonly NameRead[] } {
+  const out = new URLSearchParams(query);
+  const read: NameRead[] = [];
+  // The package's lib has no iterable URLSearchParams; forEach walks the same pairs in the same order.
+  const pairs: [string, string][] = [];
+  query.forEach((value, name) => { pairs.push([name, value]); });
+  for (const [name, value] of pairs) {
+    const field = canonicalFieldOf(name, value, { near: true });
+    if (field === undefined || field === name || query.has(field) || out.has(field)) continue;
+    out.set(field, value);
+    out.delete(name);
+    read.push({ field: name, from: name, to: field });
+  }
+  // BIT-OPS-230 (clean-agent test: the fit check and the template refused a missing token the preflight reads as USDC):
+  // with no token named at all, the stablecoin Recta serves from that network, as the preflight does.
+  if (!out.has("source_asset") && !out.has("destination_asset") && out.has("source_network")) {
+    const network = networkKeyOf(out.get("source_network"), { near: true });
+    const plain = network === "tron_mainnet" ? "USDT" : "USDC";
+    const token = network === undefined ? plain : assetKeyOf(plain, network) ?? plain;
+    out.set("source_asset", token);
+    read.push({ field: "source_asset", from: NO_TOKEN_FROM, to: token });
+  }
+  const source = out.get("source_asset");
+  if (!out.has("destination_asset") && source !== null && out.has("source_network")) {
+    // Fable M5: from BNB Chain the same token elsewhere is the plain one (USDC_BINANCE_PEG -> USDC).
+    const same = source.replace(/_binance_peg$/i, "");
+    out.set("destination_asset", same);
+    read.push({ field: "destination_asset", from: SAME_TOKEN_FROM, to: same });
+  }
+  return { query: out, read };
+}
+
+/** Public text (BIT-OPS-207/208): a free helper's refusal of a name it could not read, or that is missing. */
+export function unknownQueryNameMessage(field: string, params: readonly string[], given?: string | null): string {
+  if (given === null) return `${field} is missing. Give ${params.join(", ")} as query parameters (e.g. ?source_network=ethereum&source_asset=USDC&destination_network=arbitrum; destination_asset defaults to the same token). Any case, a common name, a chain ID or a CAIP-2 id works.`;
   return `${field} was not recognised. Give ${params.join(", ")} as query parameters: a network from valid_networks and an asset from valid_assets (any case, a common name, a chain ID or a CAIP-2 id also works); did_you_mean, when present, is the closest name.`;
 }
 
@@ -430,11 +596,63 @@ export function enumValueOf<T extends string>(raw: string | null, allowed: reado
 /** BIT-OPS-187: one value of a body read in its canonical form. */
 export interface PreflightNormalizedField { readonly field: string; readonly from: unknown; readonly to: string }
 const CANONICAL_AMOUNT = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/;
-/** BIT-OPS-201: camelCase field names (as @recta/client ≤ 0.1.10 sent them) to Recta's own. */
-const PREFLIGHT_CAMEL_CASE_FIELDS: Readonly<Record<string, string>> = Object.freeze({
-  sourceNetwork: "source_network", sourceAsset: "source_asset", destinationNetwork: "destination_network",
-  destinationAsset: "destination_asset", baselineProvider: "baseline_provider",
+/**
+ * BIT-OPS-208 (Miguel, 2026-12-05: «quiero que Recta pueda usarlo hasta el noob más tonto del mundo»): the field names
+ * people and other APIs use for the same thing, compacted (lowercase, no `_`, `-` or spaces, so camelCase, kebab-case
+ * and «Source Network» are one name). Only names that mean one field: `from` / `to` are a network unless their value is
+ * an address (then the sender / recipient); `token`, `asset`, `currency`, `coin` and `symbol` alone name the token moved
+ * (the source asset; the destination asset then defaults to the same token). Base-unit amounts (LI.FI's `fromAmount`,
+ * Across's `inputAmount`) are NOT read as `amount`: the refusal says how to write it.
+ */
+const FIELD_NAME_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  source_network: ["sourcenetwork", "sourcechain", "source", "src", "srcchain", "srcnetwork", "from", "fromchain", "fromnetwork", "fromchainid", "sourcechainid", "srcchainid", "origin", "originchain", "originnetwork", "originchainid", "chainfrom", "networkfrom", "inputchain", "sendchain", "sendnetwork"],
+  destination_network: ["destinationnetwork", "destinationchain", "destination", "dest", "destchain", "destnetwork", "dst", "dstchain", "dstnetwork", "to", "tochain", "tonetwork", "tochainid", "destinationchainid", "dstchainid", "destchainid", "target", "targetchain", "targetnetwork", "chainto", "networkto", "outputchain", "receivechain", "receivenetwork"],
+  source_asset: ["sourceasset", "sourcetoken", "srcasset", "srctoken", "fromasset", "fromtoken", "fromcoin", "fromcurrency", "fromsymbol", "inputtoken", "inputasset", "tokenin", "assetin", "sendtoken", "sendasset", "selltoken", "sellasset", "token", "asset", "currency", "coin", "symbol", "tokensymbol", "assetsymbol"],
+  destination_asset: ["destinationasset", "destinationtoken", "destasset", "desttoken", "dstasset", "dsttoken", "toasset", "totoken", "tocoin", "tocurrency", "tosymbol", "outputtoken", "outputasset", "tokenout", "assetout", "receivetoken", "receiveasset", "buytoken", "buyasset", "targettoken", "targetasset"],
+  amount: ["amount", "qty", "quantity", "transferamount", "sendamount", "amounttosend", "amountdecimal", "amounthuman"],
+  baseline_provider: ["baselineprovider", "baseline", "provider", "bridge", "route", "myroute", "yourroute", "currentroute", "usualroute", "currentprovider", "currentbridge", "compareto", "comparewith", "comparedto", "versus", "vs", "against"],
+  sender: ["sender", "senderaddress", "fromaddress", "sourceaddress", "wallet", "walletaddress", "myaddress"],
+  recipient: ["recipient", "recipientaddress", "receiver", "receiveraddress", "toaddress", "destinationaddress", "destaddress", "beneficiary"],
+  schema: ["schema"],
+  constraints: ["constraints"],
+  execution_authority: ["executionauthority"],
+  destination_execution_authority: ["destinationexecutionauthority"],
 });
+const FIELD_BY_ALIAS: ReadonlyMap<string, string> = new Map(Object.entries(FIELD_NAME_ALIASES).flatMap(([field, names]) => names.map((n) => [n, field] as const)));
+/** Constraint and gas-ceiling keys, read in any case or separator («latencyClass», «Latency-Class»). */
+const NESTED_FIELDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  constraints: ["guarantee_class", "latency_class", "destination_execution"],
+  execution_authority: ["headroom", "source_max_fee_per_gas_wei", "source_max_priority_fee_per_gas_wei", "baseline_priority_fee_per_gas_wei", "max_compute_unit_price_micro_lamports", "max_fee_limit_sun", "max_fee_rate_sat_per_vb", "max_inputs"],
+});
+/** The four constraint classes may also come at the top level (as the MCP tools take them). */
+const TOP_LEVEL_CLASS_FIELDS: readonly string[] = ["guarantee_class", "latency_class", "destination_execution"];
+/** Amount fields that count base units (LI.FI `fromAmount`, Across `inputAmount`, 1inch/0x `amount`-in-wei names). */
+export const BASE_UNIT_AMOUNT_FIELDS: ReadonlySet<string> = new Set(["fromamount", "inputamount", "amountin", "amountwei", "amountinwei", "sellamount", "srcamount", "fromamountwei", "rawamount", "amountraw", "amountatomic", "amountbaseunits"]);
+const NEAR_ONLY_AMOUNT_NAMES: ReadonlySet<string> = new Set(["value", "size", "sum"]);
+const ADDRESS_LIKE = /^(0x[0-9a-fA-F]{40}|T[1-9A-HJ-NP-Za-km-z]{33}|[1-9A-HJ-NP-Za-km-z]{32,44}|bc1[0-9a-z]{20,90})$/;
+const compactKey = (k: string): string => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** The canonical field a written field name means, or undefined. `value` decides `from` / `to` (an address is a party). */
+export function canonicalFieldOf(name: string, value?: unknown, options: ReadOptions = {}): string | undefined {
+  const key = compactKey(name);
+  // A network name whose value is an address names the party («from»: "0x…", «destination»: "0x…").
+  const asNetwork = FIELD_BY_ALIAS.get(key);
+  if ((asNetwork === "source_network" || asNetwork === "destination_network") && typeof value === "string" && ADDRESS_LIKE.test(value.trim())) {
+    // Fable re-audit N1: on routes and signed paths only «from» / «to» name a party («target», «origin» mean other things).
+    if (options.near !== true && key !== "from" && key !== "to") return undefined;
+    return ["from", "source", "src", "origin"].includes(key) ? "sender" : ["to", "destination", "dest", "dst", "target"].includes(key) ? "recipient" : undefined;
+  }
+  // Fable M3: «value», «size» and «sum» often count base units (an EVM transaction's value): read only in the free checks.
+  if (NEAR_ONLY_AMOUNT_NAMES.has(key)) return options.near === true ? "amount" : undefined;
+  if (TOP_LEVEL_CLASS_FIELDS.some((f) => compactKey(f) === key)) return TOP_LEVEL_CLASS_FIELDS.find((f) => compactKey(f) === key);
+  return FIELD_BY_ALIAS.get(key);
+}
+
+/** Whether a field name is one of the base-unit amount names (the refusal then explains how to write `amount`). */
+export function baseUnitAmountFieldOf(body: unknown): string | undefined {
+  if (!isRecord(body)) return undefined;
+  return Object.keys(body).find((k) => BASE_UNIT_AMOUNT_FIELDS.has(compactKey(k)));
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -453,14 +671,32 @@ export function preflightNormalizedOf(body: unknown, options: ReadOptions = {}):
     normalized.push({ field, from: out[field], to });
     out[field] = to;
   };
-  // BIT-OPS-201 (owner Ok 2026-11-21): @recta/client 0.1.10 and earlier sent camelCase names as given (BIT-OPS-196). A
-  // camelCase name is read under Recta's name when that name is absent; both present is left to the usual checks.
-  for (const [camel, field] of Object.entries(PREFLIGHT_CAMEL_CASE_FIELDS)) {
-    if (!(camel in out)) continue;
+  // BIT-OPS-201 (owner Ok 2026-11-21) / BIT-OPS-208: a field written under another name (camelCase, «from», «toChain»,
+  // «token», «Source Network») is read under Recta's name when that name is absent; both present is left to the usual
+  // checks (the free checks list the extra one as ignored).
+  for (const name of Object.keys(body)) {
+    const field = canonicalFieldOf(name, body[name], options);
+    if (field === undefined || field === name || !(name in out)) continue;
     if (field in out) continue;
-    out[field] = out[camel];
-    delete out[camel];
-    normalized.push({ field: camel, from: camel, to: field });
+    out[field] = out[name];
+    delete out[name];
+    normalized.push({ field: name, from: name, to: field });
+  }
+  // Constraint and gas-ceiling keys in any case («latencyClass»).
+  for (const [parent, fields] of Object.entries(NESTED_FIELDS)) {
+    const inner = out[parent];
+    if (!isRecord(inner)) continue;
+    const fixed: Record<string, unknown> = { ...inner };
+    let changed = false;
+    for (const name of Object.keys(inner)) {
+      const field = fields.find((f) => compactKey(f) === compactKey(name));
+      if (field === undefined || field === name || field in fixed) continue;
+      fixed[field] = fixed[name];
+      delete fixed[name];
+      normalized.push({ field: `${parent}.${name}`, from: name, to: field });
+      changed = true;
+    }
+    if (changed) out[parent] = fixed;
   }
   // BIT-OPS-207 (Miguel, 2026-12-05): names read as meant (exact readings always; slips and written amounts only with
   // `near`). A value Recta cannot read is left exactly as sent, for the usual refusal with the valid names; so reading

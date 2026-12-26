@@ -1,6 +1,6 @@
 {
   "name": "@recta/mcp",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "mcpName": "io.github.RectaBuild/recta",
   "description": "Local MCP server for Recta (api.recta.build): lets any MCP agent evaluate, authorize and execute cheaper cross-chain stablecoin routes with its own key, which never leaves the machine. Also a MetaMask Agent Wallet (mm) plugin: mm recta move.",
   "license": "MIT",
@@ -72,7 +72,7 @@
     "build": "tsc -p tsconfig.build.json && node scripts/mm-manifest.mjs"
   },
   "dependencies": {
-    "@recta/client": "0.1.8",
+    "@recta/client": "0.1.17",
     "viem": "2.56.3"
   },
   "devDependencies": {
@@ -139,6 +139,7 @@
           137,
           143,
           999,
+          4663,
           5042,
           8453,
           42161,
