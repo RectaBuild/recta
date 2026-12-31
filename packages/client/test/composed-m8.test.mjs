@@ -54,7 +54,7 @@ function composedCall(key, o = {}) {
     depositData: {
       inputToken: o.inputToken ?? pin.bridged_token, outputToken: o.outputToken ?? w(route.output_token), outputAmount: o.outputAmount ?? 998_000000n * outputUnits,
       depositor: o.depositor ?? AGENT, recipient: o.recipientWord ?? recipientWordOf(key), destinationChainId: o.destination ?? BigInt(pin.destination_id),
-      exclusiveRelayer: w(ZERO), quoteTimestamp: o.quoteTimestamp ?? Number(NOW) - 10, fillDeadline: o.fillDeadline ?? Number(NOW) + 3600, exclusivityParameter: 0, message: o.message ?? "0x",
+      exclusiveRelayer: o.exclusiveRelayer ?? w(ZERO), quoteTimestamp: o.quoteTimestamp ?? Number(NOW) - 10, fillDeadline: o.fillDeadline ?? Number(NOW) + 3600, exclusivityParameter: o.exclusivity ?? 0, message: o.message ?? "0x",
     },
     swapToken: o.swapToken ?? route.source_token, exchange: o.exchange ?? pin.exchange, transferType: o.transferType ?? 0, swapTokenAmount: o.swapTokenAmount ?? AMOUNT,
     minExpectedInputTokenAmount: minExpected, routerCalldata: router, enableProportionalAdjustment: o.proportional ?? true, spokePool: o.spokePool ?? pin.spoke_pool, nonce: o.nonce ?? 0n,
@@ -122,6 +122,14 @@ test("each manipulated field of a composed call is refused, on every composed co
       relative_deadline: [{ fillDeadline: 3600 }, "execution_destination"],
       past_deadline: [{ fillDeadline: Number(NOW) - 1 }, "execution_destination"],
       low_output: [{ outputAmount: 1n }, "execution_min_output"],
+      // Fable A-1: a small but consistent swap minimum (a sandwich would deposit cents).
+      tiny_swap_minimum: [{ minExpected: 1n }, "execution_min_output"],
+      swap_minimum_below_bps: [{ minExpected: 994_000000n * 10n ** BigInt(pin.bridged_decimals - 6) }, "execution_min_output"],
+      swap_minimum_below_output: [{ minExpected: 997_000000n * 10n ** BigInt(pin.bridged_decimals - 6) }, "execution_min_output"],
+      exclusive_relayer: [{ exclusiveRelayer: w(EVIL), exclusivity: 4_294_967_295 }, "execution_destination"],
+      exclusivity_only: [{ exclusivity: 60 }, "execution_destination"],
+      far_deadline: [{ fillDeadline: 4_294_967_295 }, "execution_destination"],
+      future_quote: [{ quoteTimestamp: Number(NOW) + 3600 }, "execution_destination"],
     };
     for (const [name, [o, expected]] of Object.entries(cases)) assert.equal(refusal(k, composedArtifact(k, o)), expected, `${k}: ${name}`);
     // Calldata shape, value, approval and target.
@@ -136,6 +144,16 @@ test("each manipulated field of a composed call is refused, on every composed co
     const plain = encodeFunctionData({ abi: ABI, functionName: "deposit", args: [w(AGENT), recipientWordOf(k), w(route.source_token), w(route.output_token), AMOUNT, AMOUNT, BigInt(pin.destination_id), w(ZERO), 1, 2, 0, "0x"] });
     assert.equal(refusal(k, artifact([tx(k, "APPROVAL", route.source_token, approve(pin.spoke_pool)), tx(k, "EXECUTION", pin.spoke_pool, plain)])), "approval_spender", `${k}: plain SpokePool deposit`);
     assert.equal(refusal(k, artifact([tx(k, "APPROVAL", route.source_token, approve(periphery(k))), tx(k, "EXECUTION", periphery(k), plain)])), "execution_call", `${k}: deposit() on the periphery`);
+  }
+});
+
+test("the edges a legitimate call may reach still pass: minimum at minOutputBps and equal to the output, deadline at the buffer", () => {
+  for (const k of COMPOSED) {
+    const pin = PINNED_ROUTES[k].contracts[0];
+    const out = 10n ** BigInt(PINNED_ROUTES[k].output_decimals - 6);
+    const br = 10n ** BigInt(pin.bridged_decimals - 6);
+    assert.equal(check(k, composedArtifact(k, { minExpected: 995_000000n * br, outputAmount: 995_000000n * out })).transactions.length, 2, k);
+    assert.equal(check(k, composedArtifact(k, { fillDeadline: Number(NOW) + 21_600, quoteTimestamp: Number(NOW) + 600 })).transactions.length, 2, k);
   }
 });
 

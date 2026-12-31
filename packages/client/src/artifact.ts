@@ -32,6 +32,9 @@ const EXACT_INPUT_SINGLE_ABI = parseAbi([
 /** The periphery reads a timestamp at or below this as relative to the block (one year of seconds). */
 const PERIPHERY_MAX_RELATIVE_TIME_SECONDS = 31_536_000;
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+/** The SpokePool's `fillDeadlineBuffer` (21 600 s on the reviewed pools) and a clock margin for `quoteTimestamp`. */
+const FILL_DEADLINE_MAX_AHEAD_SECONDS = 21_600n;
+const QUOTE_TIMESTAMP_MAX_AHEAD_SECONDS = 600n;
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 /** The 20-byte account (0x-hex) of a canonical Tron mainnet base58check address, or undefined (bad alphabet, length,
@@ -111,7 +114,9 @@ export function pinnedRouteOf(request: Pick<EvaluationRequestView, "source_netwo
  *    exactly the amount of the source token on the pinned router, pool and fee paid to the pinned swap proxy, its
  *    minimum = the deposit's expected input, the pinned SpokePool, bridged token, destination and output token, no
  *    submission fee, permit nonce, message, relative timestamp or native value, and an output of at least
- *    `minOutputBps`; its approval is of exactly the amount to the periphery.
+ *    `minOutputBps`; the swap's minimum is itself at least `minOutputBps` of the amount and covers that output (the
+ *    swap is the only guard of what is deposited); no exclusive relayer; timestamps within the SpokePool's buffers; its
+ *    approval is of exactly the amount to the periphery.
  *  - towards Tron the recipient is a base58check Tron address, checked and carried as its 20-byte account.
  *  - a native ETH route (pinned `native`) has no approval and is an Across deposit of the pinned wrapped ETH whose value
  *    is exactly the amount: the SpokePool wraps it, and delivers ETH to the recipient. That value is the transfer the
@@ -184,6 +189,12 @@ export function checkExecutionArtifact(artifact: unknown, args: {
   if (executionTo === undefined) fail("transaction_order", "the artifact has no execution");
   if (approvalSpenders.some((s) => s !== executionTo)) fail("approval_spender", "an approval's spender is not the contract the execution calls");
   return { resultId: args.resultId, transactions: out };
+}
+
+/** `value` in `from` decimals, in `to` decimals, rounded up (a lower bound never shrinks). */
+function scaleUp(value: bigint, from: number, to: number): bigint {
+  const d = to - from;
+  return d >= 0 ? value * 10n ** BigInt(d) : (value + 10n ** BigInt(-d) - 1n) / 10n ** BigInt(-d);
 }
 
 /** The least output allowed, in output-token units: ⌈amount · bps / 10 000⌉ scaled from source to output decimals. */
@@ -297,6 +308,12 @@ function checkSwapAndBridge(d: SwapAndDepositView, value: bigint, pin: Extract<P
   if (p.amountIn !== amount) fail("execution_swap", "the swapAndBridge swap does not sell exactly the amount");
   if (p.sqrtPriceLimitX96 !== 0n) fail("execution_swap", "the swapAndBridge swap carries a price limit");
   if (d.minExpectedInputTokenAmount <= 0n || p.amountOutMinimum !== d.minExpectedInputTokenAmount) fail("execution_swap", "the swapAndBridge swap's minimum is not the minimum the deposit expects");
+  // The swap's minimum is all that protects the deposit's input: Across deposits whatever the swap returns, and an
+  // unfilled deposit refunds only that. So it must be at least your minimum of the amount, and cover the output the
+  // deposit promises (a relayer fills no more than it is paid). Both compared exactly, in the bridged token's units.
+  const route = e.minimum.route;
+  if (d.minExpectedInputTokenAmount < scaleUp((amount * e.minimum.bps + 9_999n) / 10_000n, route.source_decimals, pin.bridged_decimals)) fail("execution_min_output", `the swapAndBridge swap's minimum ${d.minExpectedInputTokenAmount} is less than your minimum`);
+  if (d.minExpectedInputTokenAmount * 10n ** BigInt(Math.max(0, route.output_decimals - pin.bridged_decimals)) < dd.outputAmount * 10n ** BigInt(Math.max(0, pin.bridged_decimals - route.output_decimals))) fail("execution_min_output", "the swapAndBridge swap's minimum does not cover the output the deposit promises");
   if (encodeFunctionData({ abi: EXACT_INPUT_SINGLE_ABI, functionName: "exactInputSingle", args: router.args }).toLowerCase() !== d.routerCalldata.toLowerCase()) fail("execution_swap", "the swapAndBridge router call is not canonically encoded");
   // The deposit.
   if (!same(d.spokePool, pin.spoke_pool)) fail("execution_destination", `the swapAndBridge deposits in ${d.spokePool}, not the reviewed SpokePool`);
@@ -306,5 +323,8 @@ function checkSwapAndBridge(d: SwapAndDepositView, value: bigint, pin: Extract<P
   if (dd.message !== "0x") fail("execution_destination", "the swapAndBridge deposit carries a message (the recipient would run it as a handler)");
   if (dd.quoteTimestamp <= PERIPHERY_MAX_RELATIVE_TIME_SECONDS || dd.fillDeadline <= PERIPHERY_MAX_RELATIVE_TIME_SECONDS) fail("execution_destination", "the swapAndBridge deposit carries a relative timestamp");
   if (BigInt(dd.fillDeadline) <= e.nowUnix) fail("execution_destination", "the swapAndBridge deposit's fill deadline has passed");
+  if (BigInt(dd.fillDeadline) > e.nowUnix + FILL_DEADLINE_MAX_AHEAD_SECONDS || BigInt(dd.quoteTimestamp) > e.nowUnix + QUOTE_TIMESTAMP_MAX_AHEAD_SECONDS) fail("execution_destination", "the swapAndBridge deposit's timestamps are further ahead than the SpokePool accepts");
+  // No exclusive relayer: one that never fills would hold the deposit until its deadline.
+  if (dd.exclusiveRelayer.toLowerCase() !== ZERO_WORD || dd.exclusivityParameter !== 0) fail("execution_destination", "the swapAndBridge deposit names an exclusive relayer");
   if (dd.outputAmount < minimumOutput(e.minimum, true)) fail("execution_min_output", `the swapAndBridge deposit guarantees ${dd.outputAmount}, less than your minimum`);
 }
