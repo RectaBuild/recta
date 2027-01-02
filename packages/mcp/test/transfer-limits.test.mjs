@@ -103,8 +103,9 @@ test("metaMaskRectaServer carries the limits; mm recta move takes --max-amount a
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "1000.01" }, f), refused("amount_limit"));
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", recipient: stranger }, f), refused("recipient_not_allowed"));
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", "max-amount": "99" }, f), refused("amount_limit"));
-  // A listed recipient passes the limits and goes on to Recta (which this test's fetch refuses).
-  await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", recipient: stranger, "allowed-recipients": stranger }, f), /must not fetch/);
+  // A listed recipient passes the limits and goes on to Recta (which this test's fetch refuses; since SYNC-001 the
+  // transport reports a failed request as transport_failed and keeps the cause off the message, which reaches the model).
+  await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", recipient: stranger, "allowed-recipients": stranger }, f), /transport_failed/);
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", "max-amount": "none" }, f), /--max-amount must be/);
   assert.deepEqual(asked, []);
 });

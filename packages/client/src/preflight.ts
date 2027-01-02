@@ -1,5 +1,6 @@
 import { CLIENT_VERSION, RECTA_ORIGIN } from "./constants.js";
 import { PINNED_ROUTES } from "./pinned-routes.js";
+import { rectaFetch } from "./transport.js";
 import type { RectaAsset, RectaNetwork, RectaProvider } from "./names.js";
 
 /**
@@ -136,13 +137,15 @@ export async function preflight(transfer: PreflightTransfer, options: PreflightO
   const { body, missing, invalid } = preflightBody(transfer);
   if (missing.length > 0 || invalid.length > 0) throw new PreflightInputError(missing, invalid);
   const f = options.fetch ?? fetch;
-  const response = await f(`${RECTA_ORIGIN}${PREFLIGHT_PATH}`, {
+  // SYNC-001 phase 1: time and size limits, no redirect followed (transport.ts). A preflight stores nothing, so a
+  // timeout here costs nothing but the answer.
+  const response = await rectaFetch(f, `${RECTA_ORIGIN}${PREFLIGHT_PATH}`, {
     method: "POST",
     headers: { accept: "application/json", "content-type": "application/json", "user-agent": PREFLIGHT_USER_AGENT },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
-  });
-  const parsed: unknown = JSON.parse(await response.text());
+  }, "preflight", options.timeoutMs);
+  let parsed: unknown;
+  try { parsed = JSON.parse(response.text); } catch { throw new Error(`preflight answered ${response.status} without JSON`); }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`preflight answered ${response.status} without a JSON object`);
   return { ...(parsed as Record<string, unknown>), http_status: response.status };
 }

@@ -1,11 +1,12 @@
 import { keccak256, type Hex } from "viem";
 import { preflightNormalizedOf } from "./names.js";
-import { checkExecutionArtifact, type CheckedArtifact, type EvaluationRequestView } from "./artifact.js";
+import { checkExecutionArtifact, pinnedRouteOf, type CheckedArtifact, type EvaluationRequestView } from "./artifact.js";
 import { FEE_CHAIN_ID, ISSUED_AT_HEADER, PATHS, RECTA_ORIGIN, SIGNATURE_HEADER, SIGNED_REQUEST_PREFIX, SIGNER_CHAIN_HEADER, SIGNER_HEADER, SMART_ACCOUNT_SIGNED_REQUEST_PREFIX, USER_AGENT } from "./constants.js";
 import { RectaCheckError, RectaDebtError, RectaHttpError, RectaSendUnknownError } from "./errors.js";
 import { checkFeePermit } from "./fee.js";
 import { assertFeeReady, feeReadiness, permit2ApprovalTransaction, routeReserveOf, safeErrorText, type FeeReadiness, type Permit2Approval } from "./funds.js";
 import { parseWalletPolicy } from "./policy.js";
+import { rectaFetch, type RequestKind } from "./transport.js";
 import type { RectaChainReader, RectaSigner, RectaTypedData } from "./signer.js";
 
 export interface RectaClientOptions {
@@ -67,6 +68,15 @@ const ERC6492_SUFFIX = "64926492649264926492649264926492649264926492649264926492
 function permitSignature(signature: Hex): Hex {
   if (signature.toLowerCase().endsWith(ERC6492_SUFFIX)) throw new RectaCheckError("account_not_deployed", "the signer returned an ERC-6492 signature (an account not deployed yet): Permit2 cannot use it, so it was not sent");
   return signature;
+}
+
+/** The limits a request to `path` runs under (transport.ts): evaluations and their artifacts are the large answers. */
+export function requestKindOf(method: "GET" | "POST", path: string): RequestKind {
+  const bare = path.split("?")[0]!;
+  if (bare === PATHS.walletPolicy) return "policy";
+  // A new evaluation (POST to the collection) and any read under it (its execution artifact) carry transactions.
+  if ((method === "POST" && bare === PATHS.evaluations) || (method === "GET" && bare.startsWith(`${PATHS.evaluations}/`))) return "evaluation";
+  return method === "POST" ? "write" : "read";
 }
 
 interface Answer {
@@ -156,8 +166,9 @@ export function createRectaClient(options: RectaClientOptions) {
       headers[ISSUED_AT_HEADER] = String(issuedAt);
       headers[SIGNATURE_HEADER] = await signer.signMessage(message);
     }
-    const response = await doFetch(`${RECTA_ORIGIN}${path}`, { method, headers, ...(body === undefined ? {} : { body: bytes }) });
-    const text = await response.text();
+    // SYNC-001 phase 1: every request has a time and size limit and never follows a redirect (transport.ts).
+    const response = await rectaFetch(doFetch, `${RECTA_ORIGIN}${path}`, { method, headers, ...(body === undefined ? {} : { body: bytes }) }, requestKindOf(method, path));
+    const text = response.text;
     let parsed: unknown = text;
     try { parsed = JSON.parse(text); } catch { /* not JSON: keep the text */ }
     return { status: response.status, body: parsed };
@@ -370,7 +381,19 @@ export function createRectaClient(options: RectaClientOptions) {
     if (fee.kind === "DRY_RUN") return { stage: "DRY_RUN" as const, decision, fee };
     if (opts.dryRun === true) return { stage: "DRY_RUN" as const, decision, fee, checked: await check(resultId, artifact, request) };
     const sent = await execute(resultId, artifact, request);
-    return { stage: "REPORTED" as const, decision, fee, ...sent, report: await report(resultId, sent.originTxHash, sent.approvalTxHash) };
+    let reported: Awaited<ReturnType<typeof report>>;
+    try {
+      reported = await report(resultId, sent.originTxHash, sent.approvalTxHash);
+    } catch (e) {
+      // SYNC-001 phase 1: the transfer is on chain, so a report that fails (Recta's error, a network failure or, since
+      // the transport has time limits, a timeout) must never read as «nothing happened»: it is UNKNOWN, with every hash,
+      // and the instruction to look them up and report the EXECUTION before sending anything again.
+      const chainId = pinnedRouteOf(canonicalRequest(request)).source_chain_id;
+      const hashes: SentTransaction[] = [...(sent.approvalTxHash === undefined ? [] : [{ role: "APPROVAL" as const, chainId, hash: sent.approvalTxHash }]), { role: "EXECUTION", chainId, hash: sent.originTxHash }];
+      const why = e instanceof RectaCheckError ? e.check : e instanceof RectaHttpError ? `HTTP ${e.status}${e.reasonCode === undefined ? "" : ` ${e.reasonCode}`}` : "an error";
+      throw Object.assign(unknownSend(resultId, hashes, `reporting it to Recta failed (${why})`, "UNKNOWN"), { cause: e });
+    }
+    return { stage: "REPORTED" as const, decision, fee, ...sent, report: reported };
   }
 
   /** The payer's USDC balance and Permit2 allowance on Base against an amount (default: this client's permit limit). */

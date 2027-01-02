@@ -4,6 +4,8 @@
  *   none, the account's latest transactions) up on chain before sending anything again, by Recta or any other route.
  * - `transaction_failed`: the named transaction was mined and reverted.
  * - a wallet's own checks (`wallet_*`, from the MetaMask signer) say in their message what was sent.
+ * - `transport_timeout`, `transport_failed`, `transport_redirect`, `response_too_large` (transport.ts): the answer was
+ *   refused or never arrived. For a POST the request may have reached Recta (the message says so); nothing was sent on chain.
  * - every other check: nothing was signed or sent.
  */
 export class RectaCheckError extends Error {

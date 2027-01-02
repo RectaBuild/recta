@@ -1,5 +1,5 @@
 import { assetKeyOf, preflightNormalizedOf, RECTA_ASSET_KEYS, RECTA_NETWORK_KEYS, RECTA_PROVIDER_KEYS } from "./names.js";
-import { createRectaClient, safeErrorText, RectaCheckError, RectaDebtError, RectaHttpError, RectaSendUnknownError, pins, type RectaChainReader, type RectaClient, type RectaSigner } from "@recta/client";
+import { createRectaClient, modelSafeJson, rectaFetch, safeErrorText, RectaCheckError, RectaDebtError, RectaHttpError, RectaSendUnknownError, pins, type RectaChainReader, type RectaClient, type RectaSigner } from "@recta/client";
 
 /**
  * A local MCP server (stdio, JSON-RPC 2.0) that runs Recta's flow with a key that stays on the agent's machine. It is
@@ -197,6 +197,15 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const USDC_AMOUNT = /^\d+(\.\d{1,6})?$/;
 /** Gas limit of USDC.approve on Base (≈ 56 000 when the allowance goes from zero), with margin. */
 const APPROVE_GAS = 80_000n;
+/** The trial reads the chains before it answers, like a preflight (AgentKit's provider allows it 20 s). */
+const TRIAL_TIMEOUT_MS = 20_000;
+
+/** Recta's JSON answer; an answer that is not JSON is reported by status only (SYNC-001 C3: its text, which may not be
+ *  Recta's own — a proxy page, say — never reaches the model). */
+function jsonAnswerOf(r: { readonly status: number; readonly text: string }): unknown {
+  try { return JSON.parse(r.text) as unknown; } catch { return { status: r.status, error: "NOT_JSON", message: `Recta answered HTTP ${r.status} without JSON; the text is not shown.` }; }
+}
+
 const json = (v: unknown) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x))) as unknown;
 const HEX32 = /^0x[0-9a-fA-F]{64}$/;
 const str = (args: Json, k: string): string => {
@@ -261,8 +270,8 @@ export function createLocalServer(options: LocalServerOptions) {
     switch (name) {
       case "recta_fit": {
         const q = new URLSearchParams({ source_network: str(args, "source_network"), source_asset: str(args, "source_asset"), destination_network: str(args, "destination_network"), destination_asset: opt(args, "destination_asset") ?? sameAssetOn(args) });
-        const r = await doFetch(`${pins.RECTA_ORIGIN}/v1/golden-corridor/fit?${q.toString()}`, { headers: { accept: "application/json" } });
-        return await r.json();
+        const r = await rectaFetch(doFetch, `${pins.RECTA_ORIGIN}/v1/golden-corridor/fit?${q.toString()}`, { method: "GET", headers: { accept: "application/json" } }, "read");
+        return jsonAnswerOf(r);
       }
       case "recta_evaluate": {
         const request = await evaluationRequestOf(args);
@@ -284,14 +293,13 @@ export function createLocalServer(options: LocalServerOptions) {
         if (given !== undefined && !ADDRESS.test(given)) throw new RectaCheckError("input", "sender must be an EVM address, 0x + 40 hex characters");
         const sender = given ?? options.signer.address;
         if (sender.toLowerCase() !== ZERO_ADDRESS) body["sender"] = sender;
-        const r = await doFetch(`${pins.RECTA_ORIGIN}${PREFLIGHT_PATH}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(body) });
-        const text = await r.text();
-        try { return JSON.parse(text) as unknown; } catch { return { status: r.status, body: text }; }
+        // SYNC-001 phase 1: the client's transport (time and size limits, no redirect followed).
+        const r = await rectaFetch(doFetch, `${pins.RECTA_ORIGIN}${PREFLIGHT_PATH}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(body) }, "preflight");
+        return jsonAnswerOf(r);
       }
       case "recta_trial_evaluation": {
-        const r = await doFetch(`${pins.RECTA_ORIGIN}${TRIAL_EVALUATION_PATH}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(await evaluationRequestOf(args, true)) });
-        const text = await r.text();
-        try { return JSON.parse(text) as unknown; } catch { return { status: r.status, body: text }; }
+        const r = await rectaFetch(doFetch, `${pins.RECTA_ORIGIN}${TRIAL_EVALUATION_PATH}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(await evaluationRequestOf(args, true)) }, "preflight", TRIAL_TIMEOUT_MS);
+        return jsonAnswerOf(r);
       }
       case "recta_preview": {
         const { id, request } = requestOf(args);
@@ -367,7 +375,9 @@ export function createLocalServer(options: LocalServerOptions) {
     }
   }
 
-  const text = (v: unknown) => [{ type: "text", text: JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2) }];
+  // SYNC-001 C3: every answer and error reaches the model through the client's model-safe layer (invisible characters
+  // removed, strings bounded; hex data untouched). AgentKit, GOAT, elizaOS and MetaMask read this same text.
+  const text = (v: unknown) => [{ type: "text", text: modelSafeJson(v) }];
 
   /** One JSON-RPC message in, at most one out (notifications get none). */
   async function handle(message: unknown): Promise<Json | undefined> {

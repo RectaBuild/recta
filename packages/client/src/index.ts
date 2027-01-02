@@ -9,3 +9,5 @@ export { RectaCheckError, RectaHttpError, RectaDebtError, RectaSendUnknownError 
 export * as pins from "./constants.js";
 export { preflight, withPreflight, withPreflightTool, preflightSummary, savingOf, lifiTransfer, transferFromChainTokens, decimalAmount, RectaSavingFoundError, PreflightInputError, preflightBody, PREFLIGHT_PATH, PREFLIGHT_USER_AGENT, type PreflightTransfer, type PreflightAnswer, type PreflightOptions, type PreflightRouteEstimate, type WithPreflightOptions, type ChainTokenTransfer } from "./preflight.js";
 export { networkKeyOf, assetKeyOf, providerKeyOf, amountTextOf, closestNetworkOf, preflightNormalizedOf as readTransferNames, RECTA_NETWORK_KEYS, RECTA_ASSET_KEYS, RECTA_PROVIDER_KEYS, type PreflightNormalizedField as RectaNameRead, type RectaNetwork, type RectaAsset, type RectaProvider } from "./names.js";
+export { rectaFetch, RESPONSE_LIMIT_BYTES, REQUEST_TIMEOUT_MS, type RequestKind, type TransportAnswer } from "./transport.js";
+export { modelSafe, modelSafeString, modelSafeJson, MODEL_TEXT_MAX_CHARS } from "./model-text.js";

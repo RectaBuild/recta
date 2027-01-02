@@ -217,3 +217,16 @@ test("Fable A-1 on #23: a transfer whose send failed without a hash is never cal
     assert.equal(e.transferSent, "NO");
   }
 });
+
+test("SYNC-001: after the transfer is sent, a report that fails is UNKNOWN with both hashes, never a plain failure", async () => {
+  const recta = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/wallet-policy")) return new Response(policy, { status: 200 });
+    if (path.endsWith("/commercial-evaluations") && init.method === "POST") return new Response(JSON.stringify({ result_id: "r_test", decision: { state: "VERIFIED_POSITIVE" } }), { status: 200 });
+    if (path.endsWith("/execution-artifact")) return new Response(JSON.stringify({ fee_authorization: { status: "AUTHORIZED", max_fee_authorization_usdc_atomic: "0", carried_usdc_atomic: "0" }, artifact: artifact() }), { status: 200 });
+    if (path.endsWith("/execution")) throw new TypeError("fetch failed");
+    return new Response("{}", { status: 404 });
+  };
+  const client = createRectaClient({ signer: { address: account.address, signMessage: (message) => account.signMessage({ message }), signTypedData: (td) => account.signTypedData(td), sendTransaction: async () => { throw new Error("unused"); }, sendInSequence: async (txs, onSent) => { for (const [i] of txs.entries()) onSent(i, HASH(i)); } }, chain: { waitForSuccess: async () => true, readFeeFunds: async () => ({ balanceUsdcAtomic: 20_000_000n, permit2AllowanceUsdcAtomic: 20_000_000n }) }, limits, fetch: recta });
+  await assert.rejects(client.run(request), (e) => { return e instanceof RectaSendUnknownError && e.resultId === "r_test" && e.sentTxHashes.map((h) => `${h.role} ${h.chainId} ${h.hash}`).join(",") === `APPROVAL 8453 ${HASH(0)},EXECUTION 8453 ${HASH(1)}` && /reporting it to Recta failed \(transport_failed\)/.test(e.message) && /before sending anything again/.test(e.message); });
+});
