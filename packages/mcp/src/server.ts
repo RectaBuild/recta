@@ -219,8 +219,11 @@ const opt = (args: Json, k: string): string | undefined => (args[k] === undefine
 export const RECTA_BODY_IN_ANSWER_MAX_CHARS = 16 * 1024;
 
 function boundedBody(body: unknown): unknown {
-  const size = JSON.stringify(body ?? null, (_, x) => (typeof x === "bigint" ? x.toString() : x)).length;
-  return size <= RECTA_BODY_IN_ANSWER_MAX_CHARS ? body : { omitted: true, characters: size, note: "Recta's answer was too large to show here; the hashes above are what matters." };
+  // Measured as the model would get it (indented, cleaned); anything the layer refuses, or a body too deep to measure,
+  // is left out so the hashes still arrive (Fable S1).
+  const shown = modelSafeJson(body ?? null);
+  const refused = shown.length < 1024 && shown.includes('"OUTPUT_TOO_LARGE"');
+  return !refused && shown.length <= RECTA_BODY_IN_ANSWER_MAX_CHARS ? body : { omitted: true, characters: shown.length, note: "Recta's answer was too large or too deep to show here; the hashes above are what matters." };
 }
 
 export function createLocalServer(options: LocalServerOptions) {

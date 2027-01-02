@@ -198,3 +198,20 @@ test("Fable R3: a body whose cancel() never settles cannot hold a refusal past i
 test("Fable R5: unassigned code points go too", () => {
   assert.equal(modelSafeString("a\u0378\u{2FFFE}\u{10FFFF}b"), "ab");
 });
+
+test("Fable S3: past the limit while reading, or timed out mid-body, a cancel() that never settles holds nothing", async () => {
+  const release = setTimeout(() => {}, 1000);
+  try {
+    const flood = new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(16 * 1024)); }, cancel() { return new Promise(() => {}); } });
+    const t0 = Date.now();
+    await assert.rejects(rectaFetch(async () => new Response(flood, { status: 200 }), "https://api.recta.build/x", GET, "read", 300), check("response_too_large"));
+    const stall = new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1)); }, pull() { return new Promise(() => {}); }, cancel() { return new Promise(() => {}); } });
+    await assert.rejects(rectaFetch(async () => new Response(stall, { status: 200 }), "https://api.recta.build/x", GET, "read", 60), check("transport_timeout"));
+    assert.ok(Date.now() - t0 < 300, `took ${Date.now() - t0} ms`);
+  } finally { clearTimeout(release); }
+});
+
+test("Fable S1: a value nested too deep for the stack is refused whole", () => {
+  const deep = JSON.parse(`${"[".repeat(20000)}1${"]".repeat(20000)}`);
+  assert.equal(JSON.parse(modelSafeJson(deep)).error, "OUTPUT_TOO_LARGE");
+});

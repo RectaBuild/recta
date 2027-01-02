@@ -18,7 +18,8 @@ export const MODEL_OUTPUT_MAX_CHARS = 512 * 1024;
 /**
  * Removed from every string (Fable H7): control characters other than tab and newline (Cc), format characters (Cf:
  * bidi controls, zero-width characters, tag characters, the BOM), private use (Co), lone surrogate halves (Cs),
- * unassigned code points and non-characters of every plane (Cn, Fable R5),
+ * unassigned code points and non-characters of every plane (Cn, Fable R5: «unassigned» is as of the runtime's Unicode
+ * version, so an old Node may drop a character newer than its tables; addresses, hashes and amounts are ASCII),
  * variation selectors, non-characters and the invisible fillers (Hangul fillers, braille blank, combining grapheme
  * joiner, Khmer and Mongolian invisible vowels and selectors).
  */
@@ -71,8 +72,14 @@ export function modelSafe(value: unknown): unknown {
 /** The JSON text of a value as a model may read it; past MODEL_OUTPUT_MAX_CHARS, a fixed refusal instead. */
 export function modelSafeJson(value: unknown, indent = 2): string {
   // JSON first (toJSON, undefined dropped, bigints as strings, as JSON.stringify always did here), then every string.
-  const plain = JSON.stringify(value, (_, x) => (typeof x === "bigint" ? x.toString() : x));
-  const text = plain === undefined ? "null" : JSON.stringify(modelSafe(JSON.parse(plain)), null, indent);
+  let text: string;
+  try {
+    const plain = JSON.stringify(value, (_, x) => (typeof x === "bigint" ? x.toString() : x));
+    text = plain === undefined ? "null" : JSON.stringify(modelSafe(JSON.parse(plain)), null, indent);
+  } catch {
+    // A value nested too deep for the stack (or cyclic) is refused whole, never half shown (Fable S1).
+    return JSON.stringify({ error: "OUTPUT_TOO_LARGE", message: "This answer is nested too deeply to show a model; it was not shown." }, null, indent);
+  }
   if (text.length <= MODEL_OUTPUT_MAX_CHARS) return text;
   return JSON.stringify({ error: "OUTPUT_TOO_LARGE", message: `This answer is ${text.length} characters, more than the ${MODEL_OUTPUT_MAX_CHARS} a model is handed; it was not shown.` }, null, indent);
 }

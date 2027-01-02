@@ -335,11 +335,30 @@ test("signed paths (Fable H2): a 2xx without a JSON object is refused; any other
 });
 
 test("Fable R1: a huge report body never hides the hashes after funds moved; OUTPUT_TOO_LARGE is an error, never a success", async () => {
-  const { tool, sends } = mcpRig({ execution: async () => new Response(JSON.stringify({ state: "REPORTED", padding: "x".repeat(240 * 1024) }), { status: 200 }) });
+  const { tool, sends } = mcpRig({ execution: async () => new Response(JSON.stringify({ state: "REPORTED", padding: Array.from({ length: 100 }, () => "x".repeat(1500)) }), { status: 200 }) });
   await tool("recta_evaluate", evaluationArgs);
   const out = await tool("recta_execute", { result_id: "r_test" });
   assert.equal(out.isError, false);
   assert.equal(out.body.originTxHash, HASH(1));
   assert.equal(out.body.recta.omitted, true);
   assert.equal(sends.length, 2);
+});
+
+test("Fable S1: a small but deeply nested report body never hides the hashes either", async () => {
+  for (const depth of [1200, 3000, 20000]) {
+    const deep = `${'{"a":'.repeat(depth)}1${"}".repeat(depth)}`;
+    const { tool } = mcpRig({ execution: async () => new Response(`{"state":"REPORTED","x":${deep}}`, { status: 200 }) });
+    await tool("recta_evaluate", evaluationArgs);
+    const out = await tool("recta_execute", { result_id: "r_test" });
+    assert.equal(out.body.originTxHash, HASH(1), `depth ${depth}: ${JSON.stringify(out.body).slice(0, 200)}`);
+    assert.equal(out.body.recta.omitted, true);
+  }
+});
+
+test("Fable S2: an answer replaced by OUTPUT_TOO_LARGE is an error for the agent, never a success", async () => {
+  const { tool } = mcpRig({ execution: async () => new Response(JSON.stringify({ state: "REPORTED", padding: new Array(120_000).fill(1) }), { status: 200 }) });
+  const out = await tool("recta_report", { result_id: "r_test", origin_tx_hash: HASH(1) });
+  // 240 KB on the wire (within the write limit), over the model budget once indented.
+  assert.equal(out.body.error, "OUTPUT_TOO_LARGE");
+  assert.equal(out.isError, true);
 });
