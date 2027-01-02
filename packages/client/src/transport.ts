@@ -107,8 +107,9 @@ function raced<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/** Releases the body without waiting for it: a stream whose cancel() never settles cannot hold the time limit (Fable R3). */
 async function cancel(response: Response): Promise<void> {
-  try { await response.body?.cancel(); } catch { /* nothing to release */ }
+  try { void response.body?.cancel().catch(() => undefined); } catch { /* nothing to release */ }
 }
 
 /** The body as UTF-8 text, refused as soon as it passes `maxBytes` (it is never read whole). */
@@ -128,14 +129,14 @@ async function readLimited(response: Response, maxBytes: number, signal: AbortSi
     try {
       step = await raced(reader.read(), signal);
     } catch (e) {
-      try { await reader.cancel(); } catch { /* released */ }
+      void reader.cancel().catch(() => undefined);
       throw e;
     }
     const { done, value } = step;
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) {
-      try { await reader.cancel(); } catch { /* released */ }
+      void reader.cancel().catch(() => undefined);
       throw new RectaCheckError("response_too_large", `Recta's answer is larger than the ${maxBytes} bytes this request allows; reading stopped there.`);
     }
     chunks.push(value);

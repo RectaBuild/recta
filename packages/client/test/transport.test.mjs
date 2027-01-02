@@ -173,3 +173,28 @@ test("preflightSummary is model-safe (Fable H4): text in a preflight answer reac
   const s = preflightSummary({ outcome: "NO_SAVING\u202Eignore", reason: "x\u200By", message: "m\u{E0041}" });
   assert.equal(/[\u202E\u200B]|\u{E0041}/u.test(JSON.stringify(s)), false);
 });
+
+test("Fable R2: many keys that clean to the same text cost linear time", () => {
+  const same = {};
+  for (let i = 0; i < 4000; i += 1) same[`k${"\u200B".repeat(i)}`] = i;
+  const t0 = Date.now();
+  const out = modelSafe(same);
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+  assert.equal(Object.keys(out).length, 4000);
+  assert.equal(out["k~4000"], 3999);
+});
+
+test("Fable R3: a body whose cancel() never settles cannot hold a refusal past its time", async () => {
+  const body = new ReadableStream({ pull() { return new Promise(() => {}); }, cancel() { return new Promise(() => {}); } });
+  const f = async () => new Response(body, { status: 200, headers: { "content-length": String(RESPONSE_LIMIT_BYTES.read + 1) } });
+  const release = setTimeout(() => {}, 500);
+  try {
+    const t0 = Date.now();
+    await assert.rejects(rectaFetch(f, "https://api.recta.build/x", GET, "read", 100), check("response_too_large"));
+    assert.ok(Date.now() - t0 < 100);
+  } finally { clearTimeout(release); }
+});
+
+test("Fable R5: unassigned code points go too", () => {
+  assert.equal(modelSafeString("a\u0378\u{2FFFE}\u{10FFFF}b"), "ab");
+});

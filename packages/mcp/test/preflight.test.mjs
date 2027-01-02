@@ -86,3 +86,12 @@ test("what reaches the model goes through the model-safe layer: invisible charac
   assert.match(seen.message, /\[cut at 2000 characters\]$/);
   assert.equal(seen.calldata, answer.calldata);
 });
+
+test("Fable R6: each local tool keeps its own size limit (fit is a small read; preflight and trial may be larger)", async () => {
+  const big = JSON.stringify({ outcome: "NO_SAVING", pad: "x".repeat(100 * 1024) });
+  const s = createLocalServer({ signer: keylessSigner(), chain: { waitForSuccess: async () => true, readFeeFunds: async () => { throw new Error("unused"); } }, limits: { maxPermitUsdcAtomic: 1_000_000n, maxNativeValueWei: 0n, minOutputBps: 9900 }, allowExecute: false, keyless: true, fetch: async () => new Response(big, { status: 200 }), gasCapsFor: async () => [7_000_000n, 1_000_000n] });
+  const route = { source_network: "base", source_asset: "USDC", destination_network: "arbitrum", amount: "100", baseline_provider: "stargate_v2", sender: `0x${"Ab".repeat(20)}` };
+  await assert.rejects(s.call("recta_fit", route), (e) => e.check === "response_too_large");
+  assert.match(JSON.stringify(await s.call("recta_preflight", route)), /NO_SAVING/);
+  assert.match(JSON.stringify(await s.call("recta_trial_evaluation", route)), /NO_SAVING/);
+});

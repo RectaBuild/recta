@@ -215,6 +215,14 @@ const str = (args: Json, k: string): string => {
 };
 const opt = (args: Json, k: string): string | undefined => (args[k] === undefined ? undefined : str(args, k));
 
+/** The largest body of Recta's kept inside a tool answer that also carries local facts (hashes), in JSON characters. */
+export const RECTA_BODY_IN_ANSWER_MAX_CHARS = 16 * 1024;
+
+function boundedBody(body: unknown): unknown {
+  const size = JSON.stringify(body ?? null, (_, x) => (typeof x === "bigint" ? x.toString() : x)).length;
+  return size <= RECTA_BODY_IN_ANSWER_MAX_CHARS ? body : { omitted: true, characters: size, note: "Recta's answer was too large to show here; the hashes above are what matters." };
+}
+
 export function createLocalServer(options: LocalServerOptions) {
   const client: RectaClient = createRectaClient({
     signer: options.signer,
@@ -325,7 +333,9 @@ export function createLocalServer(options: LocalServerOptions) {
         // SYNC-001 (Fable H1): after the send, a failed report is SEND_UNKNOWN with the hashes and transfer_sent YES,
         // and a second recta_execute of this result_id is refused (already_executed), so nothing is ever sent twice.
         const report = await client.reportSent(id, sent);
-        return { fee: fee.kind, ...sent, report: report.stage, recta: report.body };
+        // Fable R1: funds have moved, so the local fields (hashes) must always reach the agent: Recta's own body is
+        // shown only while it is small, never at the cost of the whole answer.
+        return { fee: fee.kind, ...sent, report: report.stage, recta: boundedBody(report.body) };
       }
       case "recta_report": {
         const id = str(args, "result_id");
@@ -380,6 +390,8 @@ export function createLocalServer(options: LocalServerOptions) {
   // SYNC-001 C3: every answer and error reaches the model through the client's model-safe layer (invisible characters
   // removed, strings bounded; hex data untouched). AgentKit, GOAT, elizaOS and MetaMask read this same text.
   const text = (v: unknown) => [{ type: "text", text: modelSafeJson(v) }];
+  /** An answer the model-safe layer replaced by OUTPUT_TOO_LARGE is an error, never a silent success (Fable R1). */
+  const tooLarge = (c: readonly { readonly text: string }[]): boolean => c[0] !== undefined && c[0].text.length < 1024 && c[0].text.includes('"OUTPUT_TOO_LARGE"');
 
   /** One JSON-RPC message in, at most one out (notifications get none). */
   async function handle(message: unknown): Promise<Json | undefined> {
@@ -406,7 +418,8 @@ export function createLocalServer(options: LocalServerOptions) {
         const args = (typeof params["arguments"] === "object" && params["arguments"] !== null ? params["arguments"] : {}) as Json;
         if (typeof name !== "string") return { jsonrpc: "2.0", id, error: { code: -32602, message: "tools/call needs a tool name" } };
         try {
-          return ok({ content: text(await call(name, args)), isError: false });
+          const content = text(await call(name, args));
+          return ok({ content, isError: tooLarge(content) });
         } catch (e) {
           const body = e instanceof RectaDebtError ? { error: "DEBT", debt_offer: e.offer } : e instanceof RectaHttpError ? { error: "HTTP", status: e.status, reason_code: e.reasonCode, body: e.body } : e instanceof RectaSendUnknownError ? { error: "SEND_UNKNOWN", check: e.check, message: e.message, ...(e.resultId === undefined ? {} : { result_id: e.resultId }), sent_tx_hashes: e.sentTxHashes, transfer_sent: e.transferSent } : e instanceof RectaCheckError ? { error: "CHECK_FAILED", check: e.check, message: e.message } : { error: "FAILED", message: safeErrorText(e) };
           return ok({ content: text(body), isError: true });

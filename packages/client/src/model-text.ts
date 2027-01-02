@@ -18,10 +18,11 @@ export const MODEL_OUTPUT_MAX_CHARS = 512 * 1024;
 /**
  * Removed from every string (Fable H7): control characters other than tab and newline (Cc), format characters (Cf:
  * bidi controls, zero-width characters, tag characters, the BOM), private use (Co), lone surrogate halves (Cs),
+ * unassigned code points and non-characters of every plane (Cn, Fable R5),
  * variation selectors, non-characters and the invisible fillers (Hangul fillers, braille blank, combining grapheme
  * joiner, Khmer and Mongolian invisible vowels and selectors).
  */
-const INVISIBLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\p{Cf}\p{Co}\p{Cs}\uFE00-\uFE0F\u{E0100}-\u{E01EF}\uFDD0-\uFDEF\uFFFE\uFFFF\u3164\u115F\u1160\uFFA0\u2800\u034F\u17B4\u17B5\u180B-\u180D\u180F]/gu;
+const INVISIBLE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\p{Cf}\p{Co}\p{Cs}\p{Cn}\uFE00-\uFE0F\u{E0100}-\u{E01EF}\uFDD0-\uFDEF\uFFFE\uFFFF\u3164\u115F\u1160\uFFA0\u2800\u034F\u17B4\u17B5\u180B-\u180D\u180F]/gu;
 /** Line and paragraph separators (Zl, Zp) read as a plain newline. */
 const SEPARATORS = /[\p{Zl}\p{Zp}]/gu;
 const HEX = /^0x[0-9a-fA-F]*$/;
@@ -49,9 +50,17 @@ export function modelSafe(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(modelSafe);
   if (typeof value === "object" && value !== null) {
     const out: Record<string, unknown> = {};
+    // The next suffix to try for each cleaned key, so many colliding keys cost linear time (Fable R2).
+    const next = new Map<string, number>();
     for (const [k, v] of Object.entries(value)) {
-      let key = modelSafeString(k);
-      for (let n = 2; Object.hasOwn(out, key); n += 1) key = `${modelSafeString(k)}~${n}`;
+      const clean = modelSafeString(k);
+      let key = clean;
+      if (Object.hasOwn(out, key)) {
+        let n = next.get(clean) ?? 2;
+        while (Object.hasOwn(out, `${clean}~${n}`)) n += 1;
+        key = `${clean}~${n}`;
+        next.set(clean, n + 1);
+      }
       Object.defineProperty(out, key, { value: modelSafe(v), enumerable: true, writable: true, configurable: true });
     }
     return out;
