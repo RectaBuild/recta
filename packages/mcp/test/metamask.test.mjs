@@ -374,7 +374,9 @@ test("M-1 (c): the report fails: the result_id and both hashes are kept for mm r
   const { shown } = await transferSent({}, collectingRecta({ reportStatus: 503 }));
   assert.equal(shown.code, "RECTA_TRANSFER_SENT");
   const body = JSON.parse(shown.message);
-  assert.equal(body.error, "HTTP");
+  // SYNC-001 (Fable H1): a failed report after the send is SEND_UNKNOWN with transfer_sent YES, not a plain HTTP error.
+  assert.equal(body.error, "SEND_UNKNOWN");
+  assert.equal(body.transfer_sent, "YES");
   assert.equal(body.result_id, "r_test");
   assert.equal(body.origin_tx_hash, `0x${"02".repeat(32)}`);
   assert.match(shown.hint, /mm recta report --result-id r_test/);

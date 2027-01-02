@@ -1,6 +1,7 @@
 import { CLIENT_VERSION, RECTA_ORIGIN } from "./constants.js";
 import { PINNED_ROUTES } from "./pinned-routes.js";
 import { rectaFetch } from "./transport.js";
+import { modelSafe } from "./model-text.js";
 import type { RectaAsset, RectaNetwork, RectaProvider } from "./names.js";
 
 /**
@@ -143,7 +144,7 @@ export async function preflight(transfer: PreflightTransfer, options: PreflightO
     method: "POST",
     headers: { accept: "application/json", "content-type": "application/json", "user-agent": PREFLIGHT_USER_AGENT },
     body: JSON.stringify(body),
-  }, "preflight", options.timeoutMs);
+  }, "preflight", options.timeoutMs ?? 10_000);
   let parsed: unknown;
   try { parsed = JSON.parse(response.text); } catch { throw new Error(`preflight answered ${response.status} without JSON`); }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`preflight answered ${response.status} without a JSON object`);
@@ -327,14 +328,15 @@ export function withPreflight<A extends unknown[], R>(bridge: (...args: A) => Pr
 
 /** The part of a preflight answer worth showing a model next to the bridge's own result. */
 export function preflightSummary(answer: PreflightAnswer): Record<string, unknown> {
-  return {
+  // SYNC-001 (Fable H4): through the model-safe layer, like every other output a model reads.
+  return modelSafe({
     outcome: answer.outcome ?? `HTTP ${answer.http_status}`,
     ...(savingOf(answer) === undefined ? {} : { saving_usdc: savingOf(answer) }),
     ...(answer.your_route === undefined ? {} : { your_route: answer.your_route }),
     ...(answer.via_recta === undefined || answer.via_recta === null ? {} : { via_recta: answer.via_recta }),
     ...(answer.outcome === "SAVING_FOUND" && answer.execute_via_recta !== undefined ? { execute_via_recta: answer.execute_via_recta } : {}),
     ...(answer.message === undefined ? {} : { message: answer.message }),
-  };
+  }) as Record<string, unknown>;
 }
 
 /**

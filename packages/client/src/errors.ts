@@ -4,8 +4,11 @@
  *   none, the account's latest transactions) up on chain before sending anything again, by Recta or any other route.
  * - `transaction_failed`: the named transaction was mined and reverted.
  * - a wallet's own checks (`wallet_*`, from the MetaMask signer) say in their message what was sent.
- * - `transport_timeout`, `transport_failed`, `transport_redirect`, `response_too_large` (transport.ts): the answer was
- *   refused or never arrived. For a POST the request may have reached Recta (the message says so); nothing was sent on chain.
+ * - `transport_timeout`, `transport_failed`, `transport_redirect`, `response_too_large`, `response_not_json`
+ *   (transport.ts, client.ts): Recta's answer was refused or never arrived. For a POST the request may have reached Recta
+ *   (the message says so). These checks say nothing about the chain: a report that fails this way after a transfer was
+ *   sent comes as a RectaSendUnknownError (`transaction_unknown`) with its hashes, never as one of these.
+ * - `already_executed`: this client already sent (or tried to send) this decision's transactions; nothing was sent now.
  * - every other check: nothing was signed or sent.
  */
 export class RectaCheckError extends Error {
@@ -24,8 +27,9 @@ export class RectaSendUnknownError extends RectaCheckError {
     readonly resultId: string | undefined,
     /** Every transaction hash already sent, in order; empty when none came back. */
     readonly sentTxHashes: readonly { readonly role: string; readonly chainId: number; readonly hash: `0x${string}` }[],
-    /** "NO" only when the transfer was certainly never asked for; "UNKNOWN" when it may have left (no hash for it). */
-    readonly transferSent: "NO" | "UNKNOWN" = "UNKNOWN",
+    /** "NO" only when the transfer was certainly never asked for; "UNKNOWN" when it may have left (no hash for it);
+     *  "YES" when it was sent and succeeded on chain and only the report to Recta failed (report it, never resend). */
+    readonly transferSent: "NO" | "UNKNOWN" | "YES" = "UNKNOWN",
   ) {
     super("transaction_unknown", message);
   }

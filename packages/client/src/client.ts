@@ -1,6 +1,6 @@
 import { keccak256, type Hex } from "viem";
 import { preflightNormalizedOf } from "./names.js";
-import { checkExecutionArtifact, pinnedRouteOf, type CheckedArtifact, type EvaluationRequestView } from "./artifact.js";
+import { checkExecutionArtifact, type CheckedArtifact, type EvaluationRequestView } from "./artifact.js";
 import { FEE_CHAIN_ID, ISSUED_AT_HEADER, PATHS, RECTA_ORIGIN, SIGNATURE_HEADER, SIGNED_REQUEST_PREFIX, SIGNER_CHAIN_HEADER, SIGNER_HEADER, SMART_ACCOUNT_SIGNED_REQUEST_PREFIX, USER_AGENT } from "./constants.js";
 import { RectaCheckError, RectaDebtError, RectaHttpError, RectaSendUnknownError } from "./errors.js";
 import { checkFeePermit } from "./fee.js";
@@ -74,8 +74,10 @@ function permitSignature(signature: Hex): Hex {
 export function requestKindOf(method: "GET" | "POST", path: string): RequestKind {
   const bare = path.split("?")[0]!;
   if (bare === PATHS.walletPolicy) return "policy";
-  // A new evaluation (POST to the collection) and any read under it (its execution artifact) carry transactions.
-  if ((method === "POST" && bare === PATHS.evaluations) || (method === "GET" && bare.startsWith(`${PATHS.evaluations}/`))) return "evaluation";
+  if (method === "GET" && bare.startsWith(PATHS.accruals)) return "ledger";
+  // A new evaluation (POST to the collection), any read under it (its execution artifact) and the fee authorization
+  // (its answer carries the artifact, Fable H13) carry transactions.
+  if ((method === "POST" && bare === PATHS.evaluations) || (method === "GET" && bare.startsWith(`${PATHS.evaluations}/`)) || (method === "POST" && bare.startsWith(`${PATHS.evaluations}/`) && bare.endsWith("/fee-authorization"))) return "evaluation";
   return method === "POST" ? "write" : "read";
 }
 
@@ -149,6 +151,9 @@ export function createRectaClient(options: RectaClientOptions) {
   /** The fee permit amount of each decision this client saw authorized: execute() checks the funds against it again
    *  right before the first transaction (Fable B-1/M-1 on recta #12). */
   const feeAmounts = new Map<string, bigint>();
+  /** SYNC-001 (Fable H1): every decision this client started to send, with every hash sent so far. A second execute()
+   *  of the same decision is refused, so a retry after a failure can never send the transfer twice. */
+  const started = new Map<string, SentTransaction[]>();
   const parseAtomic = (v: unknown): bigint | undefined => (typeof v === "string" && /^(0|[1-9][0-9]{0,30})$/.test(v) ? BigInt(v) : undefined);
   let policyChecked = false;
 
@@ -168,9 +173,14 @@ export function createRectaClient(options: RectaClientOptions) {
     }
     // SYNC-001 phase 1: every request has a time and size limit and never follows a redirect (transport.ts).
     const response = await rectaFetch(doFetch, `${RECTA_ORIGIN}${path}`, { method, headers, ...(body === undefined ? {} : { body: bytes }) }, requestKindOf(method, path));
-    const text = response.text;
-    let parsed: unknown = text;
-    try { parsed = JSON.parse(text); } catch { /* not JSON: keep the text */ }
+    // Fable H2 (C3): an answer that is not a JSON object or array is never kept as text (a proxy's page, say, could be
+    // read by a model): a 2xx of that kind is refused, any other status keeps only a fixed marker.
+    let parsed: unknown;
+    try { parsed = JSON.parse(response.text); } catch { parsed = undefined; }
+    if (typeof parsed !== "object" || parsed === null) {
+      if (response.status >= 200 && response.status < 300) throw new RectaCheckError("response_not_json", `Recta answered HTTP ${response.status} without a JSON object; the text is not shown.${method === "POST" ? " The request may have reached Recta: do not assume it did not." : ""}`);
+      parsed = { error: "NOT_JSON", message: `Recta answered HTTP ${response.status} without JSON; the text is not shown.` };
+    }
     return { status: response.status, body: parsed };
   }
 
@@ -208,6 +218,7 @@ export function createRectaClient(options: RectaClientOptions) {
    */
   async function authorizeFee(resultId: string, opts: { readonly dryRun?: boolean; readonly request?: EvaluationRequestView } = {}): Promise<{ readonly fee: FeeOutcome; readonly artifact: unknown }> {
     const id = resultIdOf(resultId);
+    if (opts.dryRun !== true) assertNotStarted(id);
     const artifactPath = `${PATHS.evaluations}/${id}/execution-artifact`;
     const reserve = opts.request === undefined ? 0n : routeReserveOf(canonicalRequest(opts.request));
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -268,9 +279,26 @@ export function createRectaClient(options: RectaClientOptions) {
     const fee = feeAmounts.get(resultIdOf(resultId));
     if (fee !== undefined) assertFeeReady(feeReadiness(await chain.readFeeFunds(signer.address), fee, routeReserveOf(request)));
     const checked = await check(resultId, artifact, request);
-    if (signer.sendInSequence !== undefined && checked.transactions.length > 1) return executeInSequence(resultId, checked, signer.sendInSequence.bind(signer));
-    let approvalTxHash: Hex | undefined;
+    const id = resultIdOf(resultId);
+    assertNotStarted(id);
     const sent: SentTransaction[] = [];
+    // From here on the decision counts as started whatever happens: a wallet's refusal may itself be ambiguous (its own
+    // wallet_send_unknown), so no failure reopens it. A new evaluation gives a new result_id to try again.
+    started.set(id, sent);
+    return sendChecked(resultId, checked, sent);
+  }
+
+  /** SYNC-001 (Fable H1): a decision this client already started to send is never sent, nor its fee signed, again. */
+  function assertNotStarted(id: string): void {
+    const before = started.get(id);
+    if (before === undefined) return;
+    const hashes = before.length === 0 ? "no transaction hash came back" : before.map((t) => `${t.role} ${t.hash}`).join(", ");
+    throw new RectaCheckError("already_executed", `this client already started sending ${id} (${hashes}): nothing was signed or sent now. Look those transactions (or the account's latest ones) up on chain and report the EXECUTION with report() or recta_report if it succeeded; never send this decision again`);
+  }
+
+  async function sendChecked(resultId: string, checked: CheckedArtifact, sent: SentTransaction[]): Promise<{ readonly approvalTxHash?: Hex; readonly originTxHash: Hex }> {
+    if (signer.sendInSequence !== undefined && checked.transactions.length > 1) return executeInSequence(resultId, checked, signer.sendInSequence.bind(signer), sent);
+    let approvalTxHash: Hex | undefined;
     for (const tx of checked.transactions) {
       const { role, ...send } = tx;
       let hash: Hex;
@@ -305,8 +333,7 @@ export function createRectaClient(options: RectaClientOptions) {
    * consecutive nonces, and they are awaited only then. From the first hash on, every failure names every hash sent:
    * whether the deposit moved funds is then UNKNOWN until the chain says so, and nothing may be sent again before.
    */
-  async function executeInSequence(resultId: string, checked: CheckedArtifact, sendInSequence: NonNullable<RectaSigner["sendInSequence"]>): Promise<{ readonly approvalTxHash?: Hex; readonly originTxHash: Hex }> {
-    const sent: SentTransaction[] = [];
+  async function executeInSequence(resultId: string, checked: CheckedArtifact, sendInSequence: NonNullable<RectaSigner["sendInSequence"]>, sent: SentTransaction[]): Promise<{ readonly approvalTxHash?: Hex; readonly originTxHash: Hex }> {
     // In sequence the transfer may have been handed to the node at any point: never "NO".
     const unknown = (what: string): RectaSendUnknownError => unknownSend(resultId, sent, what, "UNKNOWN");
     const roles = checked.transactions.map((t) => t.role);
@@ -370,6 +397,24 @@ export function createRectaClient(options: RectaClientOptions) {
   }
 
   /**
+   * Step 4 right after execute() (SYNC-001, Fable H1): the same report, but the transfer is already on chain, so a report
+   * that fails (Recta's error, a network failure, a timeout) never reads as «nothing happened». It throws a
+   * RectaSendUnknownError with `transferSent: "YES"`, every hash this client sent for the decision and the instruction to
+   * report them (report(), or recta_report) and never send again. execute() refuses the same decision a second time.
+   */
+  async function reportSent(resultId: string, sent: { readonly approvalTxHash?: Hex; readonly originTxHash: Hex }): Promise<Awaited<ReturnType<typeof report>>> {
+    try {
+      return await report(resultId, sent.originTxHash, sent.approvalTxHash);
+    } catch (e) {
+      const id = resultIdOf(resultId);
+      const hashes = (started.get(id) ?? []).map((t) => ({ ...t }));
+      const list = hashes.map((t) => `${t.role} ${t.hash} (chain ${t.chainId})`).join(", ");
+      const why = e instanceof RectaCheckError ? e.check : e instanceof RectaHttpError ? `HTTP ${e.status}${e.reasonCode === undefined ? "" : ` ${e.reasonCode}`}` : "an error";
+      throw Object.assign(new RectaSendUnknownError(`${list} sent for ${id}; the transfer ${sent.originTxHash} succeeded on chain, then reporting it to Recta failed (${why}). Do not send it again: report it (origin ${sent.originTxHash}${sent.approvalTxHash === undefined ? "" : `, approval ${sent.approvalTxHash}`}) with report() or recta_report until Recta answers`, id, hashes, "YES"), { cause: e });
+    }
+  }
+
+  /**
    * The four steps in a row. With `dryRun`, it evaluates and checks but signs no permit and sends no transaction: it
    * stops at the permit (or, on a service that does not collect, after checking the artifact).
    */
@@ -381,19 +426,7 @@ export function createRectaClient(options: RectaClientOptions) {
     if (fee.kind === "DRY_RUN") return { stage: "DRY_RUN" as const, decision, fee };
     if (opts.dryRun === true) return { stage: "DRY_RUN" as const, decision, fee, checked: await check(resultId, artifact, request) };
     const sent = await execute(resultId, artifact, request);
-    let reported: Awaited<ReturnType<typeof report>>;
-    try {
-      reported = await report(resultId, sent.originTxHash, sent.approvalTxHash);
-    } catch (e) {
-      // SYNC-001 phase 1: the transfer is on chain, so a report that fails (Recta's error, a network failure or, since
-      // the transport has time limits, a timeout) must never read as «nothing happened»: it is UNKNOWN, with every hash,
-      // and the instruction to look them up and report the EXECUTION before sending anything again.
-      const chainId = pinnedRouteOf(canonicalRequest(request)).source_chain_id;
-      const hashes: SentTransaction[] = [...(sent.approvalTxHash === undefined ? [] : [{ role: "APPROVAL" as const, chainId, hash: sent.approvalTxHash }]), { role: "EXECUTION", chainId, hash: sent.originTxHash }];
-      const why = e instanceof RectaCheckError ? e.check : e instanceof RectaHttpError ? `HTTP ${e.status}${e.reasonCode === undefined ? "" : ` ${e.reasonCode}`}` : "an error";
-      throw Object.assign(unknownSend(resultId, hashes, `reporting it to Recta failed (${why})`, "UNKNOWN"), { cause: e });
-    }
-    return { stage: "REPORTED" as const, decision, fee, ...sent, report: reported };
+    return { stage: "REPORTED" as const, decision, fee, ...sent, report: await reportSent(resultId, sent) };
   }
 
   /** The payer's USDC balance and Permit2 allowance on Base against an amount (default: this client's permit limit). */
@@ -411,7 +444,7 @@ export function createRectaClient(options: RectaClientOptions) {
     return permit2ApprovalTransaction(amountUsdcAtomic);
   }
 
-  return { evaluate, authorizeFee, check, execute, report, ledger, payDebt, run, walletPolicy, feeFunds, feeApproval };
+  return { evaluate, authorizeFee, check, execute, report, reportSent, ledger, payDebt, run, walletPolicy, feeFunds, feeApproval };
 }
 
 export type RectaClient = ReturnType<typeof createRectaClient>;

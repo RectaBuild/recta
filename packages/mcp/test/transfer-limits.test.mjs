@@ -98,14 +98,17 @@ test("metaMaskRectaServer carries the limits; mm recta move takes --max-amount a
     publicClient: () => ({ estimateFeesPerGas: async () => ({ maxFeePerGas: 7_000_000n, maxPriorityFeePerGas: 1_000_000n }) }),
     walletExecutor: async () => async (request) => { asked.push(request.kind); throw new Error("must not be asked"); },
   };
-  const f = async () => { throw new Error("must not fetch"); };
+  let fetched = 0;
+  const f = async () => { fetched += 1; throw new Error("must not fetch"); };
   const refused = (check) => (e) => e.body?.check === check && /nothing was signed/.test(e.body.message);
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "1000.01" }, f), refused("amount_limit"));
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", recipient: stranger }, f), refused("recipient_not_allowed"));
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", "max-amount": "99" }, f), refused("amount_limit"));
+  assert.equal(fetched, 0, "a refused transfer reached Recta");
   // A listed recipient passes the limits and goes on to Recta (which this test's fetch refuses; since SYNC-001 the
   // transport reports a failed request as transport_failed and keeps the cause off the message, which reaches the model).
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", recipient: stranger, "allowed-recipients": stranger }, f), /transport_failed/);
+  assert.ok(fetched > 0);
   await assert.rejects(runCommand(move, ctx, {}, { ...route, amount: "100", "max-amount": "none" }, f), /--max-amount must be/);
   assert.deepEqual(asked, []);
 });

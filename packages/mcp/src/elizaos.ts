@@ -1,4 +1,5 @@
 import { createPublicClient, http, type Hex } from "viem";
+import { modelSafeString } from "@recta/client";
 import { chainOf, gasCapsFrom, keylessSigner, networkChainIds } from "./index.js";
 import { createLocalServer, KEYLESS_TOOLS, TOOLS } from "./server.js";
 
@@ -199,10 +200,11 @@ export function rectaElizaPlugin(options: RectaElizaOptions = {}): ElizaPluginLi
         try {
           reply = (await serverFor(runtime).handle({ jsonrpc: "2.0", id: ++next, method: "tools/call", params: { name: tool.name, arguments: args } })) as typeof reply;
         } catch (e) {
-          const text = e instanceof Error ? e.message : String(e);
+          // Never a runtime's raw message to the model (Fable H11): only its cleaned, bounded form.
+          const text = modelSafeString(e instanceof Error ? e.message : String(e));
           return { success: false, text, error: "FAILED" };
         }
-        const text = reply?.result?.content?.[0]?.text ?? JSON.stringify({ error: "FAILED", message: reply?.error?.message ?? "no answer" });
+        const text = reply?.result?.content?.[0]?.text ?? JSON.stringify({ error: "FAILED", message: modelSafeString(reply?.error?.message ?? "no answer") });
         let data: { [key: string]: ElizaJson } | undefined;
         try {
           const parsed: unknown = JSON.parse(text);

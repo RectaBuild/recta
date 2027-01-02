@@ -322,7 +322,9 @@ export function createLocalServer(options: LocalServerOptions) {
         if (options.transfer !== undefined) checkTransfer(options.transfer, request);
         const { fee, artifact } = await client.authorizeFee(id, { request });
         const sent = await client.execute(id, artifact, request);
-        const report = await client.report(id, sent.originTxHash, sent.approvalTxHash);
+        // SYNC-001 (Fable H1): after the send, a failed report is SEND_UNKNOWN with the hashes and transfer_sent YES,
+        // and a second recta_execute of this result_id is refused (already_executed), so nothing is ever sent twice.
+        const report = await client.reportSent(id, sent);
         return { fee: fee.kind, ...sent, report: report.stage, recta: report.body };
       }
       case "recta_report": {
